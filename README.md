@@ -77,6 +77,27 @@ TL_OPENCTI_TOKEN=<token>
 
 **Важно:** в BlockBoard попадают только IOC со score ≥ 80 и публичными адресами. Индикаторы OpenCTI с дефолтным score 50 будут видны в TrafficLens, но не заблокируются — это осознанное ограничение безопасности.
 
+## Наполнение данными
+
+В минимальном стеке включены два внешних импорта:
+
+- **OpenCTI Datasets** — маркировки, организации и локации. Проверено 2026-12-06: 10 маркировок, 104 организации и 272 локации.
+- **MITRE ATT&CK** — тактики, техники, группы, вредоносное ПО и связанные объекты. Первый запуск выполняется примерно через минуту после регистрации коннектора, обработка набора занимает дополнительное время.
+
+Дополнительно подготовлен ограниченный импорт реальных IOC из TrafficLens (`deploy/export_seed_iocs.py` и `deploy/seed_opencti.py`). Отбираются 100 записей: 5 abuse.ch Feodo, 50 C2Intel IP, 20 Threatview C2 domains и 25 Threatview C2 IP. Скрипт пропускает уже существующие STIX-паттерны, поэтому повторный запуск не должен создавать дубликаты.
+
+Проверено 2026-12-06: создано 100 индикаторов, ошибок 0; обратная синхронизация `update-iocs --source opencti` вернула `feed_ok`, 100 записей, 0 ошибок. Повторный запуск импорта: 0 создано, 100 пропущено, 0 ошибок — дубликаты не появились.
+
+```bash
+# Выполняется на redos-server; токен не записывается в скрипты.
+podman cp deploy/export_seed_iocs.py trafficlens:/tmp/export_seed_iocs.py
+podman exec trafficlens python3 /tmp/export_seed_iocs.py > /tmp/opencti-seed-iocs.json
+cp deploy/seed_opencti.py /tmp/opencti-seed.py
+set -a; . ~/opencti/ADMIN_CREDENTIALS.txt; set +a
+python3 /tmp/opencti-seed.py
+podman exec trafficlens python3 -m trafficlens update-iocs --source opencti
+```
+
 ## Ограничения PoC
 
 - У OpenSearch отключён security-плагин (только для изолированной лаборатории).

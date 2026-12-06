@@ -14,7 +14,8 @@ TOKEN=<admin token>
 curl -sS -X POST http://127.0.0.1:8888/graphql \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"query":"query { indicators(first: 1) { edges { node { id } } } }"}'
-# Ожидание: {"data":{"indicators":{"edges":[]}}}  (пусто на новой платформе — нормально)
+# На новой платформе edges может быть пустым; после импорта там появятся индикаторы.
+# Количество: query { indicators(first: 1) { pageInfo { globalCount } } }
 ```
 
 GraphQL introspection в OpenCTI выключен (`GraphQL introspection not authorized!`) — это штатно, не ошибка конфигурации.

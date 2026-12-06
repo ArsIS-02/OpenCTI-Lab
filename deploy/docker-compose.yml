@@ -129,6 +129,7 @@ services:
       - CONNECTOR_SCOPE=marking-definition,identity,location
       - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT=true
       - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT_CONFIDENCE_LEVEL=100
+      - CONNECTOR_LOG_LEVEL=info
     depends_on:
       - opencti
 
@@ -141,6 +142,7 @@ services:
       - CONNECTOR_ID=${CONNECTOR_MITRE_ID}
       - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT=true
       - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT_CONFIDENCE_LEVEL=75
+      - CONNECTOR_LOG_LEVEL=info
     depends_on:
       - opencti
 

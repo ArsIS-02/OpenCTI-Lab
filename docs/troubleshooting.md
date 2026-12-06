@@ -50,3 +50,46 @@ Healthcheck `rabbitmq-diagnostics -q ping` не укладывается в та
 ## 10. Таймауты SSH при долгих ожиданиях
 
 Долгие wait-циклы запускать отсоединённо (`nohup ... > log 2>&1 &`), а не держать SSH-сессию. Иначе обрыв клиента убивает сценарий на середине, а воркеры остаются незапущенными.
+
+## 11. Первый запуск коннекторов: `KeyError: 'name'`
+
+**Симптомы:** `connector-opencti` и/или `connector-mitre` падают в `OpenCTIConnectorHelper` при поиске `Connector auto generated token`, хотя служебный пользователь и токен в платформе уже созданы.
+
+**Подтверждённая причина (pycti в образах 7.261204.1):** при первом создании служебного пользователя коннектор помещает в `user["api_tokens"]` ответ `create_token`; в этом ответе нет поля `name`. Следующая ветка той же инициализации обращается к `item["name"]` и вызывает `KeyError`. При повторном запуске пользователь уже существует, токены читаются через GraphQL с полями `id` и `name`, поэтому ошибка исчезает.
+
+**Решение без смены версии и отключения service accounts:**
+
+```bash
+podman restart opencti_connector-opencti_1 opencti_connector-mitre_1
+# Если restart завершился ошибкой cgroup и контейнер остался Exited:
+podman start opencti_connector-opencti_1
+```
+
+Проверять не только `Up`, но и журналы: должны быть `Connector registered with ID` и `Schedule next run of connector`, без traceback. Для диагностики в compose добавлено `CONNECTOR_LOG_LEVEL=info`. Отключать `CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT` или переключаться на `rolling` для этого дефекта не требуется.
+
+Первый запуск MITRE планируется примерно через минуту после регистрации. Наличие контейнера `Up` само по себе не доказывает импорт: проверить `attackPatterns(first: 1) { pageInfo { globalCount } }` через GraphQL.
+
+## 12. MITRE зарегистрирован, но не запускается из-за `last_run`
+
+**Симптомы:** раз в минуту появляются только `Starting schedule` и `Schedule next run`, а `attackPatterns` остаётся 0. В `connector.connector_state` при этом записан недавний `last_run`, поэтому коннектор считает интервал ещё не истёкшим.
+
+Сначала проверить состояние:
+
+```graphql
+query {
+  connector(id: "<CONNECTOR_MITRE_ID>") { id name connector_state }
+}
+```
+
+Если данных действительно нет, остановить коннектор и сбросить состояние через штатный `pingConnector` (значение `state` — строка `null`, как её отправляет pycti):
+
+```graphql
+mutation {
+  pingConnector(
+    id: "<CONNECTOR_MITRE_ID>"
+    state: "null"
+  ) { id connector_state }
+}
+```
+
+Затем `podman start opencti_connector-mitre_1`. В журнале должны появиться `Connector will run now`, `Fetching MITRE datasets`, `sending bundle to queue`. После этого worker обрабатывает очередь RabbitMQ; десятки тысяч ожиданий — нормально для полного ATT&CK. Сущности появляются постепенно, поэтому снова проверить `attackPatterns`, не перезапуская worker во время обработки.

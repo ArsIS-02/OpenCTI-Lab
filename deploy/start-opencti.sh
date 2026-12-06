@@ -17,4 +17,16 @@ for i in $(seq 1 120); do
   sleep 10
 done
 podman-compose up -d worker connector-opencti connector-mitre
+
+# pycti 7.261204.1 может упасть с KeyError: 'name' только при самом
+# первом создании service account. После повторного запуска токен уже
+# читается через GraphQL вместе с именем, поэтому достаточно точечного restart.
+sleep 15
+for connector in opencti_connector-opencti_1 opencti_connector-mitre_1; do
+  if podman logs --since 5m "$connector" 2>&1 | grep -q "KeyError: 'name'"; then
+    echo "Restarting $connector after first-run pycti token initialization"
+    podman restart "$connector" || podman start "$connector"
+  fi
+done
+
 echo "START_OK ui=$ready"
