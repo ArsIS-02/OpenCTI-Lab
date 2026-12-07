@@ -101,6 +101,18 @@ podman exec trafficlens python3 -m trafficlens update-iocs --source opencti
 
 Audit импортёра BlockBoard выполнять только с `--audit`, без `--apply`. Дополнительно убедиться, что все контейнеры запущены, OpenSearch healthy, в журнале платформы нет `security_exception` и `no permissions for`, а временные `openctisec_*` ресурсы отсутствуют.
 
+### Регламентная read-only проверка
+
+```bash
+bash /home/redos/opencti/check-opensearch-security.sh
+```
+
+Скрипт ничего не изменяет в кластере и не выводит секреты. Он проверяет состояние контейнера, REST/transport TLS, цепочку root CA → node/admin certificates, сроки действия сертификатов, коды 401/200/403, фактически загруженную роль `opencti_platform`, настройки HTTPS/CA платформы и UI 200.
+
+Успех — `SECURITY_CHECK_OK`, код выхода 0. Приближение окончания сертификата даёт `SECURITY_CHECK_WARNING` и код 2; порог по умолчанию — 30 дней, его можно изменить через `SECURITY_CERT_WARN_DAYS`. Ошибка проверки обозначается `SECURITY_CHECK_FAILED`, код 1.
+
+07.12.2026 на production получены `SECURITY_CERT_OK` для всех трёх certificates, `SECURITY_HTTP_OK`, `SECURITY_ROLE_OK`, `SECURITY_OPENCTI_TLS_OK`, `SECURITY_UI_OK` и итоговый `SECURITY_CHECK_OK`. Предупреждающая ветвь проверена отдельно с искусственным порогом 4000 дней: получен ожидаемый код 2 без изменений в стеке.
+
 ## Фактическая проверка и включение 07.12.2026
 
 Миграция выполнена на `redos-server` из backup `/home/redos/opencti/backups/opencti-20261207-160436`.

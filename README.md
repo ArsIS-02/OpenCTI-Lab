@@ -59,7 +59,7 @@ OPENCTI_DIR="$HOME/opencti" bash deploy/start-opencti.sh
 
 Генератор создаёт собственную PKI и bcrypt-хэши в `~/opencti/security`; эти файлы не входят в Git. OpenCTI использует отдельную учётную запись OpenSearch с доступом только к `opencti*` и проверкой CA. Подробности и миграция существующего стека — в `docs/security.md`.
 
-07.12.2026 security проверен на восстановленной копии (`186110 / 186110`, `SECURITY_FIXTURE_OK`) и включён в production: HTTPS UI 200, 8 контейнеров, OpenSearch healthy, 401/200/403, TrafficLens — 1074 IOC без ошибок. Откат также фактически проверен (`SECURITY_ROLLBACK_OK`).
+07.12.2026 security проверен на восстановленной копии (`186110 / 186110`, `SECURITY_FIXTURE_OK`) и включён в production: HTTPS UI 200, 8 контейнеров, OpenSearch healthy, 401/200/403, TrafficLens — 1074 IOC без ошибок. Откат также фактически проверен (`SECURITY_ROLLBACK_OK`). Регламентная read-only проверка TLS, ролей и сертификатов: `bash /home/redos/opencti/check-opensearch-security.sh` → `SECURITY_CHECK_OK`.
 
 Скрипт поднимает зависимости, ждёт готовности защищённого OpenSearch, стартует платформу, ждёт `http://127.0.0.1:8888/login` = 200, затем запускает worker и коннекторы. **Первая инициализация занимает 15–60 минут** (схема + словари) — это нормально, см. `docs/troubleshooting.md`.
 
