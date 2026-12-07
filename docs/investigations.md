@@ -103,11 +103,13 @@ Manifest валидируется до любых mutation:
 
 ![Внешние ссылки TrafficLens и IRIS](screenshots/investigation-external-references.png)
 
-Sighting связывает IOC с реальным System-активом и содержит время наблюдения, count и ссылки на доказательства:
+Sighting связывает IOC с реальным System-активом. Актуальный снимок показывает диапазон двух наблюдений и `Count = 2`:
 
-![Sighting IOC на System-активе](screenshots/investigation-sighting.png)
+![Агрегированный sighting с Count 2](screenshots/investigation-sighting.png)
 
-Снимок сделан после первого наблюдения и показывает `Count = 1`. После добавления второго наблюдения тот же sighting содержит диапазон двух дат, `Count = 2` и четыре ссылки; старый снимок не отражает это последующее состояние.
+Отдельный снимок показывает все четыре external references: по отчёту TrafficLens и алерту IRIS для каждого из двух наблюдений:
+
+![Четыре external references агрегированного sighting](screenshots/investigation-sighting-references.png)
 
 ## 4. Запуск
 
