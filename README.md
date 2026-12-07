@@ -60,20 +60,22 @@ bash deploy/start-opencti.sh
 
 ## Интеграция с TrafficLens
 
+TrafficLens использует отдельный service account **TrafficLens service** с ролью `APIACCESS_USETOKEN + KNOWLEDGE`: чтение индикаторов разрешено, изменение knowledge и администрирование запрещены. Токен хранится только на сервере в `~/opencti/TRAFFICLENS_CREDENTIALS.txt` с правами `600`.
+
 ```bash
-TL_OPENCTI_TOKEN=<admin token> bash deploy/configure-trafficlens-opencti.sh
+bash deploy/configure-trafficlens-opencti.sh
 ```
 
-Скрипт прописывает в `~/.config/trafficlens.env`:
+Скрипт автоматически загружает `TL_OPENCTI_TOKEN` из service-файла (явно переданная переменная имеет приоритет), сохраняет резервную копию `~/.config/trafficlens.env` и прописывает:
 
 ```
 TL_OPENCTI_URL=http://host.containers.internal:8888
-TL_OPENCTI_TOKEN=<token>
+TL_OPENCTI_TOKEN=<service token>
 ```
 
-перезапускает `trafficlens` и запускает `update-iocs --source opencti`. Источник включается автоматически при наличии URL и токена (`trafficlens/config.py`).
+Затем он перезапускает только `trafficlens` и запускает `update-iocs --source opencti`; контейнеры OpenCTI не пересоздаются. Источник включается автоматически при наличии URL и токена (`trafficlens/config.py`). Ротация и откат описаны в `docs/runbook.md`.
 
-Проверка сквозная: создать indicator через GraphQL (`indicatorAdd`), выполнить `update-iocs`, убедиться, что IOC появился в `trafficlens.db`. Примеры — в `docs/integration.md`.
+Проверка сквозная: создать indicator через GraphQL (`indicatorAdd`) учётной записью с правом записи, выполнить `update-iocs`, убедиться, что IOC появился в `trafficlens.db`. Примеры — в `docs/integration.md`.
 
 **Важно:** в BlockBoard попадают только IOC со score ≥ 80 и публичными адресами. Индикаторы OpenCTI с дефолтным score 50 будут видны в TrafficLens, но не заблокируются — это осознанное ограничение безопасности.
 
@@ -114,8 +116,9 @@ podman exec trafficlens python3 -m trafficlens update-iocs --source opencti
 Новым и реактивируемым объектам назначается score 50 (параметр `--score`), поскольку исходный confidence фида BlockBoard не хранит. При обычном обновлении score не изменяется и не конфликтует с decay OpenCTI. Время последнего наблюдения каждого активного IOC сохраняется после успешного apply в `~/opencti/blockboard-sync-state.json`, поэтому неизменённые карточки не перезаписываются каждый запуск. Неблокирующий `flock` запрещает параллельные запуски.
 
 ```bash
-# На redos-server; ADMIN_CREDENTIALS.txt не выводится и не копируется в репозиторий.
-set -a; . ~/opencti/ADMIN_CREDENTIALS.txt; set +a
+# На redos-server; используется service-token с KNUPDATE, без admin-прав.
+unset OPENCTI_ADMIN_TOKEN
+set -a; . ~/opencti/SYNC_CREDENTIALS.txt; set +a
 python3 ~/opencti/sync_blockboard_opencti.py --audit --report /tmp/blockboard-audit.json
 python3 ~/opencti/sync_blockboard_opencti.py --apply --limit 1 --report /tmp/blockboard-pilot.json
 python3 ~/opencti/sync_blockboard_opencti.py --apply --report /tmp/blockboard-apply.json
@@ -128,6 +131,8 @@ python3 ~/opencti/sync_blockboard_opencti.py --apply --report /tmp/blockboard-ap
 Тесты: `python3 -m unittest discover -s tests -v` — **18 сценариев**, включая идемпотентность, чужие IOC, дубли, lifecycle-даты, отзыв/реактивацию, state и параллельный запуск.
 
 Серверный audit версии 2.0 (2026-12-07): 1073 активных уникальных IOC, 976 управляемых индикаторов, 974 полностью совпадающих активных объекта, 99 активных внешних совпадений. Кандидаты на создание, обновление, реактивацию и отзыв — **0**; конфликты и `missing_from_blockboard` — **0**. State-файл не создавался, изменений в OpenCTI не выполнялось.
+
+После перевода интеграций на service-токены повторный audit с токеном импортёра успешно прочитал 1076 индикаторов и выявил два новых кандидата на реактивацию из-за изменившихся данных BlockBoard; они не применялись. TrafficLens с read-only токеном получил 1074 IOC с нулём ошибок. Запреты на изменение для TrafficLens, удаление и администрирование для импортёра подтверждены отказами API с использованием несуществующих ID, без изменения реальных объектов.
 
 Первичный импорт 2026-12-07: в BlockBoard было 1076 активных уникальных IOC, в OpenCTI — 1076 индикаторов и 1076 уникальных STIX-паттернов. Создано 976 новых объектов, 100 уже существовали из TrafficLens. Итоговая сверка первичного импорта: 0 пропусков, 0 дублей, 0 ошибок источника, score и дат `valid_from`/`valid_until`.
 
@@ -166,7 +171,8 @@ python3 ~/opencti/sync_blockboard_opencti.py --apply --report /tmp/blockboard-ap
 - У OpenSearch отключён security-плагин (только для изолированной лаборатории).
 - GraphQL introspection выключен штатно — mutation проверять по документации OpenCTI.
 - MITRE-коннектор импортирует базу ATT&CK в фоне долго — UI и API при этом работают.
-- Следующие шаги укрепления: HTTPS для внутреннего API, отдельный service-token для TrafficLens вместо admin, включение security OpenSearch.
+- TrafficLens и импортёр BlockBoard используют отдельные service-токены с минимальными правами и ежегодной ротацией; admin-token остаётся только для администрирования, worker и коннекторов.
+- Следующие шаги укрепления: HTTPS для внутреннего API, включение security OpenSearch, документированное резервное копирование.
 
 ## Документы
 

@@ -10,12 +10,11 @@
 ## Проверка API
 
 ```bash
-TOKEN=<admin token>
+# Read-only проверка с service-токеном TrafficLens.
+set -a; . ~/opencti/TRAFFICLENS_CREDENTIALS.txt; set +a
 curl -sS -X POST http://127.0.0.1:8888/graphql \
-  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"query":"query { indicators(first: 1) { edges { node { id } } } }"}'
-# На новой платформе edges может быть пустым; после импорта там появятся индикаторы.
-# Количество: query { indicators(first: 1) { pageInfo { globalCount } } }
+  -H "Authorization: Bearer $TL_OPENCTI_TOKEN" -H "Content-Type: application/json" \
+  -d '{"query":"query { indicators(first: 1) { pageInfo { globalCount } } }"}'
 ```
 
 GraphQL introspection в OpenCTI выключен (`GraphQL introspection not authorized!`) — это штатно, не ошибка конфигурации.
@@ -77,8 +76,30 @@ BlockBoard SQLite (mode=ro) → sync_blockboard_opencti.py → OpenCTI indicator
 
 Ограничения: это не двусторонняя синхронизация и не автоматическое расписание. Снятие блокировки не удаляет объект из OpenCTI, а полностью исчезнувшие из БД записи требуют ручного разбора. Score 50 является нейтральным значением, а не восстановленной оценкой исходного фида.
 
+## Разделение service-токенов
+
+С 2026-12-07 постоянные интеграции TrafficLens и импортёра BlockBoard не используют admin-token:
+
+| Потребитель | Возможности | Запрещено |
+|---|---|---|
+| TrafficLens | `APIACCESS_USETOKEN`, `KNOWLEDGE` | Изменение knowledge, пользователи и роли |
+| Импортёр BlockBoard | `APIACCESS_USETOKEN`, `KNOWLEDGE`, `KNOWLEDGE_KNUPDATE` | Удаление knowledge, пользователи и роли |
+
+Токены хранятся на `redos-server` в `~/opencti/TRAFFICLENS_CREDENTIALS.txt` и `~/opencti/SYNC_CREDENTIALS.txt` с правами `600`. Обе service-группы имеют доступ ко всем marking definitions и автоматически получают новые метки. Срок токенов — 365 дней, до 2027-12-07.
+
+Проверка после переключения:
+
+- каждый service-token видел **1076** индикаторов, как и администратор;
+- TrafficLens получил отказ на mutation изменения индикатора;
+- импортёр получил отказ на удаление индикатора и чтение ролей;
+- `update-iocs --source opencti` завершился с `feed_ok`, **1074** IOC в TrafficLens и **0** ошибок;
+- audit импортёра с service-token завершился без ошибок и без записи state-файла; два новых кандидата на реактивацию остались неприменёнными.
+
+Ротация выполняется через `userAdminTokenAdd` с `DAYS_365`, обновление соответствующего credential-файла и проверку интеграции. Только после успеха старый токен отзывается через `userAdminTokenRevoke`. Подробная последовательность и откат — в `docs/runbook.md`.
+
 ## Эксплуатация
 
-- Смена **пароля** администратора OpenCTI на интеграцию не влияет.
-- Смена **токена** требует обновления `TL_OPENCTI_TOKEN` в `~/.config/trafficlens.env` и `systemctl --user restart trafficlens`.
-- Для продуктива рекомендуется завести отдельного сервисного пользователя OpenCTI с правами только на чтение индикаторов вместо admin-токена.
+- Смена **пароля** администратора OpenCTI на service-токены интеграций не влияет.
+- Для TrafficLens после ротации выполняется `bash deploy/configure-trafficlens-opencti.sh`; скрипт создаёт резервную копию env и перезапускает только TrafficLens.
+- Для импортёра достаточно обновить `SYNC_CREDENTIALS.txt` и выполнить `--audit`; перезапуск сервиса не требуется.
+- Admin-token по-прежнему необходим worker и коннекторам OpenCTI; их конфигурация не менялась.

@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
-: "${TL_OPENCTI_TOKEN:?set TL_OPENCTI_TOKEN}"
+
+# Prefer the least-privilege service credential created on the OpenCTI host.
+# An explicitly supplied TL_OPENCTI_TOKEN still takes precedence.
+if [[ -z "${TL_OPENCTI_TOKEN:-}" && -f "$HOME/opencti/TRAFFICLENS_CREDENTIALS.txt" ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  . "$HOME/opencti/TRAFFICLENS_CREDENTIALS.txt"
+  set +a
+fi
+: "${TL_OPENCTI_TOKEN:?set TL_OPENCTI_TOKEN or create ~/opencti/TRAFFICLENS_CREDENTIALS.txt}"
 
 curl -fsS -m 10 http://127.0.0.1:8888/login >/dev/null
 

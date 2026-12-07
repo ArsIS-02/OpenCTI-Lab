@@ -32,10 +32,21 @@ BlockBoard SQLite (read-only) → sync_blockboard_opencti.py → OpenCTI
 - Плитка Atrium: группа **Security**.
 - Хост: `redos-server.monitoring.test`, пользователь `redos`.
 - Рабочий каталог: `/home/redos/opencti`.
-- Учётные данные администратора: `/home/redos/opencti/ADMIN_CREDENTIALS.txt`, права `600`.
 - GraphQL: `POST http://127.0.0.1:8888/graphql` с заголовком `Authorization: Bearer <token>`.
 
-Не копировать токены и пароли в Git, скриншоты, отчёты или сообщения. После загрузки учётных данных в shell не выполнять `env`, `set` или вывод содержимого файла.
+### 2.1. Разделение учётных записей
+
+| Назначение | Service account / группа | Возможности роли | Файл на сервере |
+|---|---|---|---|
+| Администрирование, worker и коннекторы | Существующая учётная запись администратора | Не изменялись | `ADMIN_CREDENTIALS.txt` |
+| Чтение IOC в TrafficLens | `TrafficLens service` / `TrafficLens API` | `APIACCESS_USETOKEN`, `KNOWLEDGE` | `TRAFFICLENS_CREDENTIALS.txt`, ключ `TL_OPENCTI_TOKEN` |
+| Синхронизация BlockBoard → OpenCTI | `BlockBoard importer service` / `BlockBoard importer API` | `APIACCESS_USETOKEN`, `KNOWLEDGE`, `KNOWLEDGE_KNUPDATE` | `SYNC_CREDENTIALS.txt`, ключ `OPENCTI_TOKEN` |
+
+Все файлы учётных данных имеют права `600`. Service-токены выпущены 07.12.2026 со сроком `DAYS_365` и действуют до 07.12.2027. Группы имеют доступ ко всем текущим marking definitions и `auto_new_marking=true`, поэтому сервисы видят тот же набор из 1076 индикаторов, что и администратор на момент проверки.
+
+TrafficLens не имеет `KNOWLEDGE_KNUPDATE`; импортёр не имеет `KNOWLEDGE_KNUPDATE_KNDELETE` и `SETTINGS_SETACCESSES`. Права администратора этим сервисам не назначать. Роли Administrator, Connector и Default не изменялись.
+
+Не копировать токены и пароли в Git, скриншоты, отчёты или сообщения. После загрузки учётных данных в shell не выполнять `env`, `set` или вывод содержимого файла. Для импортёра явно удалять `OPENCTI_ADMIN_TOKEN` из окружения, чтобы вместо service-токена не был случайно выбран admin-token.
 
 ## 3. Ежедневная проверка
 
@@ -109,11 +120,16 @@ podman logs --since 30m opencti_connector-mitre_1
 
 ### 5.1. Подготовить доступ
 
+Используется отдельный service-token импортёра. `unset` обязателен, если в текущей shell ранее загружался `ADMIN_CREDENTIALS.txt`: скрипт иначе выберет admin-token первым.
+
 ```bash
+unset OPENCTI_ADMIN_TOKEN
 set -a
-. ~/opencti/ADMIN_CREDENTIALS.txt
+. ~/opencti/SYNC_CREDENTIALS.txt
 set +a
 ```
+
+Учётная запись имеет только `APIACCESS_USETOKEN`, `KNOWLEDGE` и `KNOWLEDGE_KNUPDATE`. Она может создавать и изменять индикаторы, но не удалять их и не управлять доступами.
 
 ### 5.2. Обязательная полная сверка без изменений
 
@@ -206,13 +222,24 @@ podman exec trafficlens python3 -m trafficlens update-iocs --source opencti
 
 Проверить отсутствие ошибок источника. Для точечной проверки использовать известный тестовый или недавно изменённый IOC и базу TrafficLens; не ориентироваться только на код выхода команды.
 
-При смене токена OpenCTI:
+### 6.1. Ротация токена TrafficLens
 
-1. Обновить `TL_OPENCTI_TOKEN` в `~/.config/trafficlens.env`.
-2. Выполнить `systemctl --user restart trafficlens`.
-3. Повторить обновление IOC и проверить результат.
+1. Под admin-token создать для `TrafficLens service` новый токен через `userAdminTokenAdd` с `duration: DAYS_365`; plaintext-токен возвращается только один раз.
+2. Сохранить прежний `~/opencti/TRAFFICLENS_CREDENTIALS.txt` отдельно с правами `600`, затем атомарно записать новое значение `TL_OPENCTI_TOKEN` в credential-файл. Не выводить значение в терминал.
+3. Выполнить `bash ~/opencti/configure-trafficlens-opencti.sh`. Скрипт автоматически прочитает service-файл, создаст резервную копию `~/.config/trafficlens.env`, перезапустит только TrafficLens и выполнит обновление IOC.
+4. Убедиться в `TRAFFICLENS_OPENCTI_OK`, `feed_ok` и `errs: 0`.
+5. Только после успешной проверки отозвать прежний токен через `userAdminTokenRevoke`.
 
-Смена пароля администратора сама по себе не меняет API-токен.
+Если проверка не прошла, восстановить прежний credential-файл и повторить скрипт либо восстановить последний `~/.config/trafficlens.env.bak.*` и выполнить `systemctl --user restart trafficlens`. После отката снова проверить обновление IOC; не отзывать работающий прежний токен до завершения разбора.
+
+### 6.2. Ротация токена импортёра BlockBoard
+
+1. Создать новый токен для `BlockBoard importer service` через `userAdminTokenAdd` с `DAYS_365`.
+2. Сохранить резервную копию `~/opencti/SYNC_CREDENTIALS.txt`, записать новое значение `OPENCTI_TOKEN` и установить права `600`.
+3. Загрузить только `SYNC_CREDENTIALS.txt`, предварительно выполнив `unset OPENCTI_ADMIN_TOKEN`, и запустить обязательный `--audit`.
+4. После успешного audit отозвать старый токен через `userAdminTokenRevoke`. Перезапуск OpenCTI, TrafficLens или BlockBoard не требуется.
+
+Смена пароля администратора сама по себе не меняет API-токены. Admin-token worker и коннекторов этой процедурой не затрагивается.
 
 ## 7. Запуск и перезапуск
 
@@ -309,11 +336,13 @@ OpenCTI Datasets поставляет маркировки, организаци
 
 Серверный audit 07.12.2026 показал **1073** активных уникальных IOC, **974** полностью совпадающих управляемых активных объекта и **99** активных внешних совпадений. Кандидатов на изменения, конфликтов и `missing_from_blockboard` — **0**. Audit не создал state-файл и не изменил OpenCTI.
 
+После разделения токенов 07.12.2026 каждый service account увидел **1076** индикаторов, как и администратор. TrafficLens импортировал **1074** IOC с `errs: 0`; запрет изменения knowledge подтверждён отказом API. Импортёр успешно выполнил audit с минимальным токеном; удаление knowledge и чтение ролей запрещены. Этот audit показал уже **1076** активных уникальных IOC, **100** внешних совпадений и **2** кандидата на реактивацию: данные BlockBoard изменились после предыдущей сверки. Изменения не применялись, state-файл не записывался.
+
 При следующих запусках сравнивать отчёты с текущим состоянием BlockBoard, а не требовать совпадения с этими историческими числами.
 
 ## 12. Ограничения PoC
 
 - У OpenSearch отключён security-плагин; это допустимо только для изолированной лаборатории.
-- Внутренний API использует HTTP и admin-token TrafficLens.
+- Внутренний API использует HTTP; TrafficLens и импортёр BlockBoard уже разделены по service-токенам с минимальными правами.
 - Синхронизация BlockBoard запускается вручную; она не удаляет историю и не отзывает IOC, полностью исчезнувшие из БД, без ручного разбора.
-- Следующие шаги укрепления: отдельный service-token с минимальными правами, HTTPS для внутреннего API, security OpenSearch и документированное резервное копирование.
+- Следующие шаги укрепления: HTTPS для внутреннего API, security OpenSearch и документированное резервное копирование.
