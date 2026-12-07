@@ -262,32 +262,161 @@ podman exec trafficlens python3 -m trafficlens update-iocs --source opencti
 
 Смена пароля администратора сама по себе не меняет API-токены. Admin-token worker и коннекторов этой процедурой не затрагивается.
 
-### 6.3. Связать наблюдение TrafficLens и алерт IRIS
+### 6.3. Сквозной разбор IOC: TrafficLens → IRIS → OpenCTI
 
-Используйте `link_investigation_opencti.py`, когда у одного IOC уже подтверждены конкретные TrafficLens job и IRIS alert. Это ручная операция аналитика, а не массовый импорт и не расписание.
+Цель процедуры — связать **одно доказанное наблюдение** существующего IOC с первичными материалами:
 
-1. По TrafficLens SQLite сверить IOC, job ID и фактический `ts` из `sightings`.
-2. В IRIS detail сверить `fields.ioc`, `fields.ioc_type`, `fields.tl_report` и время события.
-3. В OpenCTI найти существующий indicator и подтвердить ID/pattern.
-4. Заполнить manifest по `deploy/investigation-manifest.example.json`; наблюдаемый актив должен быть реальным `System`.
-5. Выполнить dry-run и проверить план:
+```text
+TrafficLens sighting → IRIS alert → OpenCTI external references + STIX sighting
+```
+
+Используйте `link_investigation_opencti.py`, когда конкретные TrafficLens job и IRIS alert уже относятся к одному IOC. Это ручная операция аналитика, а не массовый импорт, не расписание и не автоматическая атрибуция. Если первичные источники противоречат друг другу, остановитесь до `--apply`.
+
+#### Шаг 1. Подтвердить наблюдение в TrafficLens
+
+На `redos-server` задайте проверяемые значения и выполните read-only запрос:
+
+```bash
+IOC='evil-c2.example'
+JOB='20261123-101302-f172'
+podman exec -i trafficlens python3 - "$IOC" "$JOB" <<'PY'
+import datetime as dt
+import sqlite3
+import sys
+
+connection = sqlite3.connect("file:/data/trafficlens.db?mode=ro", uri=True)
+rows = connection.execute(
+    "SELECT type, value, job_id, ts FROM sightings "
+    "WHERE value = ? AND job_id = ? ORDER BY ts",
+    (sys.argv[1], sys.argv[2]),
+).fetchall()
+for ioc_type, value, job_id, ts in rows:
+    observed_at = dt.datetime.fromtimestamp(ts, dt.timezone.utc).isoformat(
+        timespec="microseconds"
+    ).replace("+00:00", "Z")
+    print((ioc_type, value, job_id, observed_at))
+PY
+```
+
+В текущей схеме `ts` хранится как Unix timestamp в секундах, поэтому пример преобразует его в ISO 8601 UTC для manifest. Для примера ожидается строка `domain`, `evil-c2.example`, `20261123-101302-f172`, `2026-11-23T05:14:13.448066Z`. Для нового расследования подставьте свои IOC и job ID, затем перенесите в manifest **преобразованное значение `observed_at` из результата**, а не время открытия отчёта или текущее время.
+
+Если строк нет, IOC или job ID отличается, либо найдено несколько разных наблюдений — не формируйте manifest наугад. Сначала установите правильную запись через отчёт TrafficLens и БД.
+
+#### Шаг 2. Сверить алерт IRIS
+
+Откройте detail-запись алерта и проверьте:
+
+- `fields.ioc` совпадает со значением из TrafficLens;
+- `fields.ioc_type` соответствует типу IOC;
+- `fields.tl_report` содержит тот же job ID;
+- время события IRIS отличается от `ts` TrafficLens не более чем на 5 минут;
+- карточка относится к тому же наблюдению, а не только к тому же IOC в другой момент.
+
+В manifest переносятся числовой alert ID, абсолютная HTTPS-ссылка `/alerts/<alert_id>` и время события с часовым поясом. Для проверенного примера: IRIS `1330`, `2026-11-23T05:14:13.500000Z`.
+
+#### Шаг 3. Проверить существующий индикатор OpenCTI
+
+В карточке indicator подтвердите:
+
+- внутренний UUID из URL карточки — не путать с `Standard STIX ID`;
+- нормализованные тип и значение IOC;
+- точное соответствие STIX-паттерна: домен использует `domain-name`, IPv4 — `ipv4-addr`, IPv6 — `ipv6-addr`;
+- источник, score, `revoked`, `valid_from` и `valid_until` как исходный lifecycle.
+
+Скрипт не создаёт индикатор и не меняет его lifecycle. Не реактивируйте истёкший IOC и не повышайте score только ради регистрации исторического sighting: это наблюдение не доказывает текущую блокировку или компрометацию.
+
+#### Шаг 4. Подготовить manifest
+
+Заполните `~/opencti/investigation-manifest.json` по образцу `deploy/investigation-manifest.example.json` и ограничьте доступ:
+
+```bash
+chmod 600 ~/opencti/investigation-manifest.json
+```
+
+| Блок | Что перенести |
+|---|---|
+| `indicator` | UUID, `domain`/`ip`, нормализованное значение и точный STIX-паттерн |
+| `trafficlens` | job ID, HTTPS URL `/jobs/<job_id>`, фактический `observed_at=ts` |
+| `iris` | alert ID, HTTPS URL `/alerts/<alert_id>`, `event_time` |
+| `observed_system` | реальное имя наблюдаемого `System`-узла и описание контекста |
+
+URL не должен содержать учётные данные. Не используйте вымышленную организацию, intrusion set или threat actor вместо наблюдаемого узла.
+
+#### Шаг 5. Выполнить dry-run
 
 ```bash
 unset OPENCTI_ADMIN_TOKEN
-set -a; . ~/opencti/SYNC_CREDENTIALS.txt; set +a
+set -a
+. ~/opencti/SYNC_CREDENTIALS.txt
+set +a
+
 python3 ~/opencti/link_investigation_opencti.py \
   --manifest ~/opencti/investigation-manifest.json \
   --report ~/opencti/investigation-dry-run.json
 ```
 
-6. Только после проверки выполнить `--apply --report ~/opencti/investigation-apply.json`.
-7. Убедиться в `"failed": null` и `"verification.passed": true`, открыть обе external references и sighting. Повторный apply должен показать пустой план.
+Проверьте `failed: null` и секцию `planned`: какие две external references, связи, System и sighting будут созданы. Для dry-run `verification.checked=false` является нормой, потому что post-apply проверка ещё не выполнялась. Dry-run читает OpenCTI, но не делает mutation.
 
-Sighting означает только наблюдение IOC в указанном PCAP; он не назначает группировку и не подтверждает компрометацию. Score, `revoked`, TTL, BlockBoard и Keenetic инструмент не изменяет. OpenCTI сохраняет время sighting с миллисекундной точностью — это учитывается при повторном запуске.
+#### Шаг 6. Применить один проверенный manifest
 
-Проверенный лабораторный пример: `evil-c2.example`, TrafficLens `20261123-101302-f172`, IRIS `1330`, sighting `3580101b-ed11-4955-ae55-824d31d24d01`. Это демонстрационный PCAP, а не реальная атака.
+Если доказательства и план верны:
 
-При ошибке не повторять mutation вслепую: сначала читать JSON-отчёт и фактические объекты. Полный формат manifest, ID ссылок, порядок восстановления и 13 автотестов описаны в `docs/investigations.md`.
+```bash
+python3 ~/opencti/link_investigation_opencti.py \
+  --manifest ~/opencti/investigation-manifest.json \
+  --apply \
+  --report ~/opencti/investigation-apply.json
+```
+
+Скрипт останавливается на первой ошибке. Не запускайте параллельно несколько apply с одним manifest.
+
+#### Шаг 7. Проверить JSON-отчёт
+
+```bash
+python3 - <<'PY'
+import json
+
+with open("/home/redos/opencti/investigation-apply.json", encoding="utf-8") as stream:
+    report = json.load(stream)
+assert report["failed"] is None, report["failed"]
+assert report["verification"]["passed"] is True, report["verification"]
+print("SIGHTING_VERIFY_OK", report["sighting"]["id"])
+print("Indicator references:", len(report["verification"]["indicator_external_references"]))
+print("Sighting references:", len(report["verification"]["sighting_external_references"]))
+PY
+```
+
+Ожидаются `SIGHTING_VERIFY_OK` и по две ссылки на индикаторе и sighting. `protected_indicator_fields` должен содержать фактические score, `revoked` и даты после операции; сравните их с исходным lifecycle из шага 3. JSON-отчёты сохраняются атомарно с правами `600`.
+
+#### Шаг 8. Проверить результат в интерфейсе
+
+1. В карточке IOC откройте обе external references и убедитесь, что ведут именно на нужные TrafficLens job и IRIS alert.
+2. Откройте sighting по `/dashboard/events/sightings/<sighting_id>` из отчёта.
+3. Проверьте направление `Indicator → sighted in/at → System`, имя узла, `Count = 1` и positive qualification (`x_opencti_negative=false`).
+4. Сверьте `First Seen` и `Last Seen` с TrafficLens `ts`. Интерфейс показывает локальное время браузера, поэтому учитывайте часовой пояс; OpenCTI хранит значение с миллисекундной точностью.
+5. Убедитесь, что обе external references также присутствуют на самом sighting.
+
+Повторный apply используется как контроль идемпотентности и не должен создать дубликаты:
+
+```bash
+python3 ~/opencti/link_investigation_opencti.py \
+  --manifest ~/opencti/investigation-manifest.json \
+  --apply \
+  --report ~/opencti/investigation-repeat.json
+python3 -c 'import json; r=json.load(open("/home/redos/opencti/investigation-repeat.json")); assert r["failed"] is None; assert not any(r["planned"].values()), r["planned"]; print("IDEMPOTENT_OK")'
+```
+
+#### Если что-то пошло не так
+
+- Ошибка manifest, URL, pattern или времени IRIS требует исправления доказательств до mutation.
+- При `failed` откройте `failed.action` и `failed.error` в JSON-отчёте.
+- Таймаут mutation не доказывает, что она не выполнилась: сначала прочитайте индикатор, external references и sighting через UI/API.
+- После устранения причины допустим повтор: уже подтверждённые объекты будут переиспользованы. Слепого автоматического retry нет.
+- Не подгоняйте job ID, alert ID или время под желаемый результат. Несовпадающая цепочка должна остаться без sighting.
+
+Sighting фиксирует только наблюдение IOC в указанном PCAP. Он не назначает группировку, не подтверждает компрометацию и не отправляет команду BlockBoard/Keenetic. Score, `revoked` и TTL инструмент не изменяет.
+
+Проверенный лабораторный пример: `evil-c2.example`, TrafficLens `20261123-101302-f172`, IRIS `1330`, sighting `3580101b-ed11-4955-ae55-824d31d24d01`. Это демонстрационный PCAP, а не реальная атака. Скриншоты цепочки, полный формат manifest, ID ссылок и 13 автотестов: `docs/investigations.md`.
 
 ## 7. Запуск и перезапуск
 
