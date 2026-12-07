@@ -1,0 +1,24 @@
+---
+cluster.name: docker-cluster
+network.host: 0.0.0.0
+discovery.type: single-node
+
+plugins.security.disabled: false
+plugins.security.ssl.transport.pemcert_filepath: security/node.pem
+plugins.security.ssl.transport.pemkey_filepath: security/node-key.pem
+plugins.security.ssl.transport.pemtrustedcas_filepath: security/root-ca.pem
+transport.ssl.enforce_hostname_verification: false
+plugins.security.ssl.http.enabled: true
+plugins.security.ssl.http.pemcert_filepath: security/node.pem
+plugins.security.ssl.http.pemkey_filepath: security/node-key.pem
+plugins.security.ssl.http.pemtrustedcas_filepath: security/root-ca.pem
+# OpenSearch сравнивает RFC2253 DN в обратном порядке RDN: O, OU, CN.
+plugins.security.authcz.admin_dn:
+  - 'O=Monitoring,OU=OpenCTI,CN=opencti-security-admin'
+plugins.security.nodes_dn:
+  - 'O=Monitoring,OU=OpenCTI,CN=opensearch'
+plugins.security.allow_default_init_securityindex: true
+plugins.security.allow_unsafe_democertificates: false
+plugins.security.enable_snapshot_restore_privilege: true
+plugins.security.check_snapshot_restore_write_privileges: true
+plugins.security.restapi.roles_enabled: ["all_access"]

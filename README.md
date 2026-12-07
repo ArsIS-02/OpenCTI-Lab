@@ -33,7 +33,7 @@ BlockBoard → Keenetic (RCI CLI)  ── блокировка адресов н
 | Worker | `opencti/worker:7.261204.1` |
 | Connector OpenCTI | `opencti/connector-opencti:7.261204.1` |
 | Connector MITRE | `opencti/connector-mitre:7.261204.1` |
-| OpenSearch (security disabled, PoC) | `opensearchproject/opensearch:3.8.0` |
+| OpenSearch (TLS, internal users, собственная PKI) | `opensearchproject/opensearch:3.8.0` |
 | Redis | `redis:8.10.1` |
 | RabbitMQ | `rabbitmq:4.3-management` |
 | MinIO (silo) | `pgsty/silo:latest` |
@@ -46,15 +46,22 @@ BlockBoard → Keenetic (RCI CLI)  ── блокировка адресов н
 mkdir -p ~/opencti && cd ~/opencti
 cp deploy/docker-compose.yml deploy/rabbitmq.conf .
 cp deploy/.env.template .env
+cp -a deploy/security security-templates
 # Заполнить в .env все __GENERATE__/__GENERATE_UUID__/__GENERATE_BASE64__:
 #   openssl rand -hex 24            — пароли
 #   uuidgen                         — токены и ID коннекторов
 #   openssl rand -base64 32         — OPENCTI_ENCRYPTION_KEY
 chmod 600 .env
-bash deploy/start-opencti.sh
+OPENCTI_DIR="$HOME/opencti" SECURITY_SOURCE="$HOME/opencti/security-templates" \
+  bash deploy/generate-opensearch-security.sh
+OPENCTI_DIR="$HOME/opencti" bash deploy/start-opencti.sh
 ```
 
-Скрипт поднимает зависимости, ждёт готовности OpenSearch, стартует платформу, ждёт `http://127.0.0.1:8888/login` = 200, затем запускает worker и коннекторы. **Первая инициализация занимает 15–60 минут** (схема + словари) — это нормально, см. `docs/troubleshooting.md`.
+Генератор создаёт собственную PKI и bcrypt-хэши в `~/opencti/security`; эти файлы не входят в Git. OpenCTI использует отдельную учётную запись OpenSearch с доступом только к `opencti*` и проверкой CA. Подробности и миграция существующего стека — в `docs/security.md`.
+
+07.12.2026 security проверен на восстановленной копии (`186110 / 186110`, `SECURITY_FIXTURE_OK`) и включён в production: HTTPS UI 200, 8 контейнеров, OpenSearch healthy, 401/200/403, TrafficLens — 1074 IOC без ошибок. Откат также фактически проверен (`SECURITY_ROLLBACK_OK`).
+
+Скрипт поднимает зависимости, ждёт готовности защищённого OpenSearch, стартует платформу, ждёт `http://127.0.0.1:8888/login` = 200, затем запускает worker и коннекторы. **Первая инициализация занимает 15–60 минут** (схема + словари) — это нормально, см. `docs/troubleshooting.md`.
 
 Учётные данные администратора: переменные `OPENCTI_ADMIN_EMAIL` / `OPENCTI_ADMIN_PASSWORD` / `OPENCTI_ADMIN_TOKEN` из `.env`. В репозитории секретов нет и быть не должно.
 
@@ -185,16 +192,17 @@ bash /home/redos/opencti/verify-opencti-backup.sh \
 
 ## Ограничения PoC
 
-- У OpenSearch отключён security-плагин (только для изолированной лаборатории).
+- OpenSearch использует self-signed PKI и internal users лаборатории; security audit отключён, ротация сертификатов выполняется вручную.
 - GraphQL introspection выключен штатно — mutation проверять по документации OpenCTI.
 - MITRE-коннектор импортирует базу ATT&CK в фоне долго — UI и API при этом работают.
 - TrafficLens и импортёр BlockBoard используют отдельные service-токены с минимальными правами и ежегодной ротацией; admin-token остаётся только для администрирования, worker и коннекторов.
 - TrafficLens и импортёр BlockBoard используют HTTPS через Caddy; HTTP остаётся только на loopback и во внутренней сети контейнеров OpenCTI.
-- Следующие шаги укрепления: включение security OpenSearch и внешнее хранение проверенных резервных копий.
+- Следующий шаг укрепления хранения: внешнее хранение проверенных резервных копий.
 
 ## Документы
 
 - `docs/runbook.md` — практический ранбук: ежедневные проверки, работа с IOC, импорт BlockBoard, запуск и регламент эксплуатации.
 - `docs/integration.md` — детали интеграции и сквозной тест.
 - `docs/backup.md` — холодный backup, независимая проверка восстановления и порядок аварийного восстановления.
+- `docs/security.md` — собственная PKI, роли OpenSearch, isolated-тест, миграция и откат.
 - `docs/troubleshooting.md` — разбор реальных проблем развёртывания (медленный OpenSearch, crash-loop, `--force-recreate`, pkill и др.).

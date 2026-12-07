@@ -82,7 +82,10 @@ podman ps --format 'table {{.Names}}\t{{.Status}}'
 curl -sS -o /dev/null -w 'OpenCTI HTTPS UI: %{http_code}\n' https://opencti.apps.monitoring.test/login
 systemctl --user is-active trafficlens
 podman inspect trafficlens --format '{{.State.Health.Status}}'
-podman exec opencti_opensearch_1 curl -fsS http://localhost:9200/_cluster/health?pretty
+podman exec opencti_opensearch_1 sh -c \
+  'curl -fsS --cacert /usr/share/opensearch/config/security/root-ca.pem \
+   -u "admin:$OPENSEARCH_ADMIN_PASSWORD" \
+   https://localhost:9200/_cluster/health?pretty'
 ```
 
 Ожидаемый результат:
@@ -357,6 +360,12 @@ bash /home/redos/opencti/verify-opencti-backup.sh \
 
 Проверка включает SHA-256, import во временные volumes, `redis-check-rdb` и запуск изолированного OpenSearch. Дождаться восстановления всех primary shards; сверяется root-count индексов `opencti_*`, а не изменчивая телеметрия `top_queries-*`. Успех — `RESTORE_VERIFY_OK`. После проверки скопировать каталог на внешнее хранилище: локальная копия не защищает от отказа хоста. Подробности, фактический production-результат и деструктивное восстановление — в `docs/backup.md`.
 
+### 10.2. OpenSearch security
+
+При обращении к OpenSearch использовать HTTPS, `security/root-ca.pem` и отдельные учётные данные. Платформа работает от пользователя `opencti`; `admin` предназначен только для обслуживания. Не отключать проверку CA и не передавать admin-пароль платформе.
+
+Перед включением security обязателен isolated-тест восстановленной копии с `SECURITY_FIXTURE_OK`. Миграция требует проверенный backup и завершается `SECURITY_MIGRATION_OK`; при `SECURITY_ROLLBACK_FAILED` немедленно разбирать состояние стека, не повторяя миграцию вслепую. Команды, роли, проверки 401/403 и порядок отката — в `docs/security.md`.
+
 ## 11. Контрольные значения первичного импорта 07.12.2026
 
 Это зафиксированный результат первичного импорта, а не постоянные эталоны:
@@ -379,7 +388,6 @@ bash /home/redos/opencti/verify-opencti-backup.sh \
 
 ## 12. Ограничения PoC
 
-- У OpenSearch отключён security-плагин; это допустимо только для изолированной лаборатории.
+- OpenSearch security включён: TLS, собственная PKI и internal users. Security audit отключён для ограничения объёма служебных индексов; ротация PKI и паролей выполняется вручную.
 - TrafficLens и импортёр BlockBoard используют HTTPS и service-токены с минимальными правами. HTTP GraphQL остаётся на loopback и во внутренней сети контейнеров OpenCTI для диагностики и коннекторов.
 - Синхронизация BlockBoard запускается вручную; она не удаляет историю и не отзывает IOC, полностью исчезнувшие из БД, без ручного разбора.
-- Следующие шаги укрепления: security OpenSearch и внешнее хранение проверенных резервных копий.

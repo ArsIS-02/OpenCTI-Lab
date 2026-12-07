@@ -1,0 +1,17 @@
+---
+_meta:
+  type: "roles"
+  config_version: 2
+
+opencti_platform:
+  reserved: false
+  cluster_permissions:
+    - "cluster_composite_ops"
+    - "cluster_manage_index_templates"
+    - "cluster_manage_pipelines"
+    - "cluster_monitor"
+  index_permissions:
+    - index_patterns:
+        - "opencti*"
+      allowed_actions:
+        - "indices_all"

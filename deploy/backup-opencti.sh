@@ -53,21 +53,32 @@ for file in configure-trafficlens-opencti.sh sync_blockboard_opencti.py \
             blockboard-sync-state.json; do
   [[ ! -f "$OPENCTI_DIR/$file" ]] || cp -a "$OPENCTI_DIR/$file" "$DEST/config/"
 done
+# PKI содержит private keys, а security/config — bcrypt-хэши. Они необходимы
+# для восстановления защищённого стека и наследуют ограничение umask 077.
+[[ ! -d "$OPENCTI_DIR/security" ]] || cp -a "$OPENCTI_DIR/security" "$DEST/config/security"
+[[ ! -d "$OPENCTI_DIR/security-templates" ]] || \
+  cp -a "$OPENCTI_DIR/security-templates" "$DEST/config/security-templates"
 chmod 0600 "$DEST/config/.env"
 find "$DEST/config" -maxdepth 1 -type f -name '*CREDENTIALS.txt' -exec chmod 0600 {} +
+
+opensearch_curl() {
+  podman exec opencti_opensearch_1 sh -c \
+    'curl -fsS --cacert /usr/share/opensearch/config/security/root-ca.pem -u "admin:$OPENSEARCH_ADMIN_PASSWORD" "$@"' \
+    sh "$@"
+}
 
 # Контрольные значения до остановки; секретов в ответах _count нет.
 # top_queries-* не входит во вторую метрику: OpenSearch продолжает писать эту
 # телеметрию даже в изолированной проверочной копии после восстановления.
-podman exec opencti_opensearch_1 curl -fsS -m 30 http://localhost:9200/_count \
+opensearch_curl -m 30 https://localhost:9200/_count \
   > "$DEST/metadata/opensearch-count-before.json"
-podman exec opencti_opensearch_1 curl -fsS -m 30 'http://localhost:9200/opencti_*/_count' \
+opensearch_curl -m 30 'https://localhost:9200/opencti_*/_count' \
   > "$DEST/metadata/opensearch-opencti-count-before.json"
 
 RESTART_REQUIRED=1
 podman stop --time 60 "${WRITERS[@]}"
 # Writer'ы остановлены: завершаем отложенные операции до остановки хранилищ.
-podman exec opencti_opensearch_1 curl -fsS -m 120 -X POST http://localhost:9200/_flush >/dev/null
+opensearch_curl -m 120 -X POST https://localhost:9200/_flush >/dev/null
 podman exec opencti_redis_1 redis-cli SAVE >/dev/null
 podman stop --time 60 "${DEPENDENCIES[@]}"
 
@@ -130,7 +141,7 @@ manifest = {
 PY
 (
   cd "$DEST"
-  find volumes config -maxdepth 1 -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+  find volumes config -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
 )
 
 restart_stack

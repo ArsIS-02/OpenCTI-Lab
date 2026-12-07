@@ -1,0 +1,16 @@
+---
+_meta:
+  type: "internalusers"
+  config_version: 2
+
+admin:
+  hash: "__ADMIN_BCRYPT__"
+  reserved: true
+  backend_roles:
+    - "admin"
+  description: "OpenSearch administrator; not used by OpenCTI"
+
+opencti:
+  hash: "__OPENCTI_BCRYPT__"
+  reserved: false
+  description: "OpenCTI platform; access is limited to opencti* indices"

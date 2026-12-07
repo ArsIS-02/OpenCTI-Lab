@@ -1,0 +1,9 @@
+---
+_meta:
+  type: "audit"
+  config_version: 2
+
+# Security audit is disabled in this small PoC to avoid an additional high-volume
+# index. Authentication and authorization remain enforced.
+config:
+  enabled: false

@@ -15,10 +15,15 @@ services:
     restart: always
     volumes:
       - esdata:/usr/share/opensearch/data
+      - ./security/opensearch.yml:/usr/share/opensearch/config/opensearch.yml:ro,z
+      - ./security/pki:/usr/share/opensearch/config/security:ro,z
+      - ./security/config:/usr/share/opensearch/config/opensearch-security:ro,z
     environment:
       - discovery.type=single-node
-      - DISABLE_SECURITY_PLUGIN=true
+      - DISABLE_INSTALL_DEMO_CONFIG=true
       - thread_pool.search.queue_size=5000
+      - OPENSEARCH_ADMIN_PASSWORD=${OPENSEARCH_ADMIN_PASSWORD}
+      - OPENSEARCH_OPENCTI_PASSWORD=${OPENSEARCH_OPENCTI_PASSWORD}
       - OPENSEARCH_JAVA_OPTS=-Xms${ELASTIC_MEMORY_SIZE} -Xmx${ELASTIC_MEMORY_SIZE}
     ulimits:
       memlock:
@@ -28,7 +33,7 @@ services:
         soft: 65536
         hard: 65536
     healthcheck:
-      test: curl -s http://localhost:9200 >/dev/null || exit 1
+      test: ["CMD-SHELL", "curl -fsS --cacert /usr/share/opensearch/config/security/root-ca.pem -u \"admin:$${OPENSEARCH_ADMIN_PASSWORD}\" https://localhost:9200 >/dev/null || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 50
@@ -67,6 +72,8 @@ services:
   opencti:
     image: docker.io/opencti/platform:7.261204.1
     restart: always
+    volumes:
+      - ./security/pki/root-ca.pem:/opt/opencti/config/opensearch-root-ca.pem:ro,z
     environment:
       - NODE_OPTIONS=--max-old-space-size=${NODE_MAX_OLD_SPACE_SIZE}
       - APP__PORT=8080
@@ -78,9 +85,11 @@ services:
       - APP__HEALTH_ACCESS_KEY=${OPENCTI_HEALTHCHECK_ACCESS_KEY}
       - REDIS__HOSTNAME=redis
       - REDIS__PORT=6379
-      - ELASTICSEARCH__URL=http://opensearch:9200
-      - ELASTICSEARCH__USERNAME=admin
-      - ELASTICSEARCH__PASSWORD=${OPENSEARCH_ADMIN_PASSWORD}
+      - ELASTICSEARCH__URL=https://opensearch:9200
+      - ELASTICSEARCH__USERNAME=opencti
+      - ELASTICSEARCH__PASSWORD=${OPENSEARCH_OPENCTI_PASSWORD}
+      - ELASTICSEARCH__SSL__REJECT_UNAUTHORIZED=true
+      - ELASTICSEARCH__SSL__CA=/opt/opencti/config/opensearch-root-ca.pem
       - ELASTICSEARCH__NUMBER_OF_REPLICAS=0
       - MINIO__ENDPOINT=minio
       - MINIO__PORT=9000
