@@ -68,6 +68,22 @@ Manifest валидируется до любых mutation:
 
 После повторного `--apply` план изменений пуст, дубликаты не созданы, post-apply verification пройдена. У индикатора остались прежние score `50`, `revoked=false`, `valid_from=2026-11-30T15:17:02.352Z` и `valid_until=2026-12-07T15:17:02.352Z`. Это исторические значения на момент проверки, а не рекомендуемый TTL для других IOC.
 
+### Снимки подтверждённой цепочки
+
+Карточка индикатора со STIX-паттерном, источником и текущим lifecycle:
+
+![Карточка IOC и его текущий lifecycle](screenshots/investigation-indicator.png)
+
+На момент съёмки срок `valid_until` уже истёк. Поэтому штатный expiration scheduler OpenCTI установил score `20` и `Revoked: Yes`; это не действие `link_investigation_opencti.py`, который lifecycle индикатора не меняет.
+
+Внешние ссылки ведут непосредственно на подтверждённые отчёт TrafficLens и алерт IRIS:
+
+![Внешние ссылки TrafficLens и IRIS](screenshots/investigation-external-references.png)
+
+Sighting связывает IOC с реальным System-активом и содержит время наблюдения, count и ссылки на доказательства:
+
+![Sighting IOC на System-активе](screenshots/investigation-sighting.png)
+
 ## 4. Запуск
 
 Выполняется на `redos-server` с существующим service-токеном импортёра. Права `APIACCESS_USETOKEN`, `KNOWLEDGE`, `KNOWLEDGE_KNUPDATE` достаточны; admin-token не нужен.
