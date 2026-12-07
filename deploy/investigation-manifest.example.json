@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "indicator": {
+    "id": "d4e1e666-82a6-4806-9699-3fec0a4012fe",
+    "type": "domain",
+    "value": "evil-c2.example",
+    "pattern": "[domain-name:value = 'evil-c2.example']"
+  },
+  "trafficlens": {
+    "job_id": "20261123-101302-f172",
+    "report_url": "https://trafficlens.apps.monitoring.test/jobs/20261123-101302-f172#ioc",
+    "observed_at": "2026-11-23T05:14:13.448066Z"
+  },
+  "iris": {
+    "alert_id": 1330,
+    "alert_url": "https://iris.apps.monitoring.test/alerts/1330",
+    "event_time": "2026-11-23T05:14:13.500000Z"
+  },
+  "observed_system": {
+    "name": "redos-server.monitoring.test",
+    "description": "Лабораторный узел анализа трафика TrafficLens. Sighting относится к демонстрационному PCAP и не означает компрометацию хоста или атрибуцию группировки."
+  }
+}

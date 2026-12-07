@@ -262,6 +262,33 @@ podman exec trafficlens python3 -m trafficlens update-iocs --source opencti
 
 Смена пароля администратора сама по себе не меняет API-токены. Admin-token worker и коннекторов этой процедурой не затрагивается.
 
+### 6.3. Связать наблюдение TrafficLens и алерт IRIS
+
+Используйте `link_investigation_opencti.py`, когда у одного IOC уже подтверждены конкретные TrafficLens job и IRIS alert. Это ручная операция аналитика, а не массовый импорт и не расписание.
+
+1. По TrafficLens SQLite сверить IOC, job ID и фактический `ts` из `sightings`.
+2. В IRIS detail сверить `fields.ioc`, `fields.ioc_type`, `fields.tl_report` и время события.
+3. В OpenCTI найти существующий indicator и подтвердить ID/pattern.
+4. Заполнить manifest по `deploy/investigation-manifest.example.json`; наблюдаемый актив должен быть реальным `System`.
+5. Выполнить dry-run и проверить план:
+
+```bash
+unset OPENCTI_ADMIN_TOKEN
+set -a; . ~/opencti/SYNC_CREDENTIALS.txt; set +a
+python3 ~/opencti/link_investigation_opencti.py \
+  --manifest ~/opencti/investigation-manifest.json \
+  --report ~/opencti/investigation-dry-run.json
+```
+
+6. Только после проверки выполнить `--apply --report ~/opencti/investigation-apply.json`.
+7. Убедиться в `"failed": null` и `"verification.passed": true`, открыть обе external references и sighting. Повторный apply должен показать пустой план.
+
+Sighting означает только наблюдение IOC в указанном PCAP; он не назначает группировку и не подтверждает компрометацию. Score, `revoked`, TTL, BlockBoard и Keenetic инструмент не изменяет. OpenCTI сохраняет время sighting с миллисекундной точностью — это учитывается при повторном запуске.
+
+Проверенный лабораторный пример: `evil-c2.example`, TrafficLens `20261123-101302-f172`, IRIS `1330`, sighting `3580101b-ed11-4955-ae55-824d31d24d01`. Это демонстрационный PCAP, а не реальная атака.
+
+При ошибке не повторять mutation вслепую: сначала читать JSON-отчёт и фактические объекты. Полный формат manifest, ID ссылок, порядок восстановления и 13 автотестов описаны в `docs/investigations.md`.
+
 ## 7. Запуск и перезапуск
 
 ### 7.1. Штатный запуск стека

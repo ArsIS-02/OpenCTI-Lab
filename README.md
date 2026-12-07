@@ -138,9 +138,9 @@ python3 ~/opencti/sync_blockboard_opencti.py --apply --report /tmp/blockboard-ap
 
 **Особенность lifecycle OpenCTI:** создание и реактивация могут изменить `valid_until` через decay-правило. Скрипт повторно сверяет даты и при необходимости вызывает `indicatorFieldPatch`; для бессрочной блокировки рассчитанная дата очищается. Если OpenCTI не сохранил ожидаемый TTL или `revoked`, операция считается ошибкой.
 
-Тесты: `python3 -m unittest discover -s tests -v` — **35 сценариев**: 18 для идемпотентности, чужих IOC, дублей, lifecycle-дат, отзыва/реактивации, state и параллельного запуска; 8 для `check-opensearch-security.sh` через mock `podman`, `curl` и `openssl`; 9 для read-only сборщика метрик, lifecycle-классификации, pagination, audit-режима и textfile. Обращения к production в тестах нет.
+Тесты: `python3 -m unittest discover -s tests -v` — **48 сценариев**: 18 для идемпотентности, чужих IOC, дублей, lifecycle-дат, отзыва/реактивации, state и параллельного запуска; 8 для `check-opensearch-security.sh` через mock `podman`, `curl` и `openssl`; 9 для read-only сборщика метрик, lifecycle-классификации, pagination, audit-режима и textfile; 13 для evidence-ссылок и sightings. Обращения к production в тестах нет.
 
-GitHub Actions (`.github/workflows/tests.yml`) запускает `bash -n deploy/*.sh` и все 35 тестов при каждом push и pull request на GitHub-hosted `ubuntu-latest` с Python 3.12. Self-hosted runner не используется: нагрузки на `redos-server` нет.
+GitHub Actions (`.github/workflows/tests.yml`) запускает `bash -n deploy/*.sh` и все 48 тестов при каждом push и pull request на GitHub-hosted `ubuntu-latest` с Python 3.12. Self-hosted runner не используется: нагрузки на `redos-server` нет.
 
 Ветка `main` защищена: merge требует актуальной ветки и успешного check `unit-tests`; правило действует и для администраторов. Force-push и удаление `main` запрещены. Изменения публикуются через feature branch и pull request, без обхода проверки.
 
@@ -151,6 +151,14 @@ GitHub Actions (`.github/workflows/tests.yml`) запускает `bash -n deplo
 После перевода обеих интеграций на HTTPS повторный запуск настроечного скрипта подтвердил `feed_ok`, 1074 IOC и `errs: 0`; HTTPS-audit импортёра завершился без ошибок и без создания state-файла. Два кандидата на реактивацию по-прежнему не применялись.
 
 Первичный импорт 2026-12-07: в BlockBoard было 1076 активных уникальных IOC, в OpenCTI — 1076 индикаторов и 1076 уникальных STIX-паттернов. Создано 976 новых объектов, 100 уже существовали из TrafficLens. Итоговая сверка первичного импорта: 0 пропусков, 0 дублей, 0 ошибок источника, score и дат `valid_from`/`valid_until`.
+
+## Связь IOC с расследованиями
+
+`deploy/link_investigation_opencti.py` связывает существующий IOC с первичными доказательствами TrafficLens и IRIS и создаёт один evidence-based sighting. По умолчанию работает dry-run; manifest проверяет совпадение indicator/job/alert ID, STIX-паттерна, HTTPS-ссылок и времени. Повторный apply идемпотентен, score, `revoked`, TTL, блокировки и атрибуция не изменяются.
+
+Проверенный пример: `evil-c2.example` → TrafficLens `20261123-101302-f172` → IRIS `1330` → sighting `3580101b-ed11-4955-ae55-824d31d24d01`. Созданы две внешние ссылки и реальный System-актив `redos-server.monitoring.test`; повторный запуск не создал дубликатов. Наблюдение относится к демонстрационному PCAP и не является атрибуцией атаки.
+
+Manifest, команды, фактические ID, восстановление после ошибки и ограничения: `docs/investigations.md`.
 
 ## Интерфейс и реальные данные
 
@@ -219,6 +227,7 @@ https://grafana.apps.monitoring.test/d/opencti-ops-overview
 
 - `docs/runbook.md` — практический ранбук: ежедневные проверки, работа с IOC, импорт BlockBoard, запуск и регламент эксплуатации.
 - `docs/integration.md` — детали интеграции и сквозной тест.
+- `docs/investigations.md` — evidence-ссылки TrafficLens/IRIS, sightings, manifest и идемпотентность.
 - `docs/backup.md` — холодный backup, независимая проверка восстановления и порядок аварийного восстановления.
 - `docs/security.md` — собственная PKI, роли OpenSearch, isolated-тест, миграция и откат.
 - `docs/observability.md` — read-only метрики, Grafana, алерты, установка и откат мониторинга.
