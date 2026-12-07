@@ -113,6 +113,8 @@ bash /home/redos/opencti/check-opensearch-security.sh
 
 07.12.2026 на production получены `SECURITY_CERT_OK` для всех трёх certificates, `SECURITY_HTTP_OK`, `SECURITY_ROLE_OK`, `SECURITY_OPENCTI_TLS_OK`, `SECURITY_UI_OK` и итоговый `SECURITY_CHECK_OK`. Предупреждающая ветвь проверена отдельно с искусственным порогом 4000 дней: получен ожидаемый код 2 без изменений в стеке.
 
+`tests/test_check_opensearch_security.py` добавляет 8 unit-сценариев с mock `podman`, `curl` и `openssl`: успех, warning и expired certificate, неожиданный HTTP code, неполная роль, неверная TLS/CA-конфигурация, unhealthy OpenSearch и ошибка UI. Тесты не обращаются к production и отдельно проверяют отсутствие тестовых паролей в stdout/stderr. Общий набор — 26 тестов.
+
 ## Фактическая проверка и включение 07.12.2026
 
 Миграция выполнена на `redos-server` из backup `/home/redos/opencti/backups/opencti-20261207-160436`.

@@ -138,7 +138,7 @@ python3 ~/opencti/sync_blockboard_opencti.py --apply --report /tmp/blockboard-ap
 
 **Особенность lifecycle OpenCTI:** создание и реактивация могут изменить `valid_until` через decay-правило. Скрипт повторно сверяет даты и при необходимости вызывает `indicatorFieldPatch`; для бессрочной блокировки рассчитанная дата очищается. Если OpenCTI не сохранил ожидаемый TTL или `revoked`, операция считается ошибкой.
 
-Тесты: `python3 -m unittest discover -s tests -v` — **18 сценариев**, включая идемпотентность, чужие IOC, дубли, lifecycle-даты, отзыв/реактивацию, state и параллельный запуск.
+Тесты: `python3 -m unittest discover -s tests -v` — **26 сценариев**: 18 для идемпотентности, чужих IOC, дублей, lifecycle-дат, отзыва/реактивации, state и параллельного запуска; 8 для `check-opensearch-security.sh` через mock `podman`, `curl` и `openssl` (успех, warning/expired certificates, HTTP, роль, TLS/CA, health и UI), без обращения к production.
 
 Серверный audit версии 2.0 (2026-12-07): 1073 активных уникальных IOC, 976 управляемых индикаторов, 974 полностью совпадающих активных объекта, 99 активных внешних совпадений. Кандидаты на создание, обновление, реактивацию и отзыв — **0**; конфликты и `missing_from_blockboard` — **0**. State-файл не создавался, изменений в OpenCTI не выполнялось.
 
