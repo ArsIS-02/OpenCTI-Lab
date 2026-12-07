@@ -171,6 +171,18 @@ python3 ~/opencti/sync_blockboard_opencti.py --apply --report /tmp/blockboard-ap
 
 ![Интеграции OpenCTI](docs/screenshots/integrations.png)
 
+## Резервное копирование
+
+`deploy/backup-opencti.sh` создаёт ручную консистентную холодную копию четырёх volumes, конфигурации и credential-файлов. Writer'ы и зависимости останавливаются на короткое время, после архивации стек автоматически запускается и проверяется HTTPS UI. Расписание не создаётся.
+
+```bash
+bash /home/redos/opencti/backup-opencti.sh
+bash /home/redos/opencti/verify-opencti-backup.sh \
+  /home/redos/opencti/backups/opencti-YYYYMMDD-HHMMSS
+```
+
+Проверка восстанавливает архивы только во временные volumes, запускает `redis-check-rdb` и изолированный OpenSearch. Она ждёт восстановления всех primary shards и сверяет root-count индексов `opencti_*` отдельно от изменчивой телеметрии `top_queries-*`. Production не изменяется. Каталог содержит секреты и имеет права `700`; его необходимо копировать на внешнее хранилище отдельно. Полная инструкция, фактический результат проверки production и деструктивное восстановление — в `docs/backup.md`.
+
 ## Ограничения PoC
 
 - У OpenSearch отключён security-плагин (только для изолированной лаборатории).
@@ -178,10 +190,11 @@ python3 ~/opencti/sync_blockboard_opencti.py --apply --report /tmp/blockboard-ap
 - MITRE-коннектор импортирует базу ATT&CK в фоне долго — UI и API при этом работают.
 - TrafficLens и импортёр BlockBoard используют отдельные service-токены с минимальными правами и ежегодной ротацией; admin-token остаётся только для администрирования, worker и коннекторов.
 - TrafficLens и импортёр BlockBoard используют HTTPS через Caddy; HTTP остаётся только на loopback и во внутренней сети контейнеров OpenCTI.
-- Следующие шаги укрепления: включение security OpenSearch и документированное резервное копирование.
+- Следующие шаги укрепления: включение security OpenSearch и внешнее хранение проверенных резервных копий.
 
 ## Документы
 
 - `docs/runbook.md` — практический ранбук: ежедневные проверки, работа с IOC, импорт BlockBoard, запуск и регламент эксплуатации.
 - `docs/integration.md` — детали интеграции и сквозной тест.
+- `docs/backup.md` — холодный backup, независимая проверка восстановления и порядок аварийного восстановления.
 - `docs/troubleshooting.md` — разбор реальных проблем развёртывания (медленный OpenSearch, crash-loop, `--force-recreate`, pkill и др.).
