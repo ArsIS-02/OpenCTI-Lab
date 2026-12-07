@@ -20,7 +20,7 @@ opencti-metrics.timer (systemd user, каждые 2 минуты)
 node_exporter :9100 → Prometheus → Grafana / Alertmanager
 ```
 
-Новых контейнеров и постоянных процессов сборщика нет. `opencti-metrics.service` — `oneshot`, поэтому после записи метрик процесс завершается. `NoNewPrivileges=true` и `PrivateTmp=true` проверены на production: rootless Podman продолжает работать.
+Новых контейнеров и постоянных процессов сборщика нет. `opencti-metrics.service` — `oneshot`, поэтому после записи метрик процесс завершается. `PrivateTmp=true` сохранено. `NoNewPrivileges=true` намеренно не используется: на Red OS это ограничение вызывало SELinux `nnp_transition` при каждом запуске rootless Podman (`python3`, `conmon`, `runc`). После его снятия ручной и автоматический запуски завершились успешно, новых AVC не зафиксировано.
 
 ## Источники и ограничения доступа
 

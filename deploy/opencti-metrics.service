@@ -12,5 +12,6 @@ TimeoutStartSec=240
 Nice=10
 IOSchedulingClass=best-effort
 IOSchedulingPriority=7
-NoNewPrivileges=true
+# NoNewPrivileges is intentionally unset: rootless Podman requires the
+# SELinux nnp_transition into container_runtime_t on Red OS.
 PrivateTmp=true
