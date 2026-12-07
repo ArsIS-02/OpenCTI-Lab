@@ -1,0 +1,16 @@
+[Unit]
+Description=Collect read-only OpenCTI metrics for node_exporter
+Documentation=https://github.com/ArsIS-02/OpenCTI-Lab
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/opencti
+ExecStart=/usr/bin/python3 %h/opencti/collect-opencti-metrics.py --output /var/lib/node_exporter/textfile/opencti.prom
+TimeoutStartSec=240
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+NoNewPrivileges=true
+PrivateTmp=true

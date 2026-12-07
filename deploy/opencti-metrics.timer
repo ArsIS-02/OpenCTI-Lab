@@ -1,0 +1,13 @@
+[Unit]
+Description=Run read-only OpenCTI metrics collection every two minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+RandomizedDelaySec=15
+AccuracySec=5s
+Persistent=true
+Unit=opencti-metrics.service
+
+[Install]
+WantedBy=timers.target

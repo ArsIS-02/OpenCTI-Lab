@@ -138,9 +138,9 @@ python3 ~/opencti/sync_blockboard_opencti.py --apply --report /tmp/blockboard-ap
 
 **Особенность lifecycle OpenCTI:** создание и реактивация могут изменить `valid_until` через decay-правило. Скрипт повторно сверяет даты и при необходимости вызывает `indicatorFieldPatch`; для бессрочной блокировки рассчитанная дата очищается. Если OpenCTI не сохранил ожидаемый TTL или `revoked`, операция считается ошибкой.
 
-Тесты: `python3 -m unittest discover -s tests -v` — **26 сценариев**: 18 для идемпотентности, чужих IOC, дублей, lifecycle-дат, отзыва/реактивации, state и параллельного запуска; 8 для `check-opensearch-security.sh` через mock `podman`, `curl` и `openssl` (успех, warning/expired certificates, HTTP, роль, TLS/CA, health и UI), без обращения к production.
+Тесты: `python3 -m unittest discover -s tests -v` — **35 сценариев**: 18 для идемпотентности, чужих IOC, дублей, lifecycle-дат, отзыва/реактивации, state и параллельного запуска; 8 для `check-opensearch-security.sh` через mock `podman`, `curl` и `openssl`; 9 для read-only сборщика метрик, lifecycle-классификации, pagination, audit-режима и textfile. Обращения к production в тестах нет.
 
-GitHub Actions (`.github/workflows/tests.yml`) запускает `bash -n deploy/*.sh` и все 26 тестов при каждом push и pull request на GitHub-hosted `ubuntu-latest` с Python 3.12. Self-hosted runner не используется: нагрузки на `redos-server` нет.
+GitHub Actions (`.github/workflows/tests.yml`) запускает `bash -n deploy/*.sh` и все 35 тестов при каждом push и pull request на GitHub-hosted `ubuntu-latest` с Python 3.12. Self-hosted runner не используется: нагрузки на `redos-server` нет.
 
 Ветка `main` защищена: merge требует актуальной ветки и успешного check `unit-tests`; правило действует и для администраторов. Force-push и удаление `main` запрещены. Изменения публикуются через feature branch и pull request, без обхода проверки.
 
@@ -194,6 +194,18 @@ bash /home/redos/opencti/verify-opencti-backup.sh \
 
 Проверка восстанавливает архивы только во временные volumes, запускает `redis-check-rdb` и изолированный OpenSearch. Она ждёт восстановления всех primary shards и сверяет root-count индексов `opencti_*` отдельно от изменчивой телеметрии `top_queries-*`. Production не изменяется. Каталог содержит секреты и имеет права `700`; его необходимо копировать на внешнее хранилище отдельно. Полная инструкция, фактический результат проверки production и деструктивное восстановление — в `docs/backup.md`.
 
+## Наблюдаемость
+
+Read-only мониторинг собирает IOC, результат последнего apply и регулярного audit BlockBoard, очереди RabbitMQ, состояние восьми контейнеров, OpenSearch и диск хоста. Пользовательский `opencti-metrics.timer` запускается каждые 2 минуты, audit — каждые 15 минут. Изменения OpenCTI, BlockBoard и Keenetic не выполняются.
+
+Метрики передаются в существующий Prometheus через `node_exporter` textfile collector; новых портов и контейнеров нет. В Grafana добавлен дашборд **«OpenCTI: состояние и синхронизация»** с 19 панелями:
+
+https://grafana.apps.monitoring.test/d/opencti-ops-overview
+
+В Prometheus загружена группа из 8 алертов: GraphQL, устаревшие метрики и audit, остановленные контейнеры, очереди и `OpenSearch red`. Последний apply отдельно отображается, но алерт на его давность отключён, пока синхронизация ручная — вместо него контролируется регулярный read-only audit.
+
+Установка, метрики, правила, проверка и откат: `docs/observability.md`.
+
 ## Ограничения PoC
 
 - OpenSearch использует self-signed PKI и internal users лаборатории; security audit отключён, ротация сертификатов выполняется вручную.
@@ -209,4 +221,5 @@ bash /home/redos/opencti/verify-opencti-backup.sh \
 - `docs/integration.md` — детали интеграции и сквозной тест.
 - `docs/backup.md` — холодный backup, независимая проверка восстановления и порядок аварийного восстановления.
 - `docs/security.md` — собственная PKI, роли OpenSearch, isolated-тест, миграция и откат.
+- `docs/observability.md` — read-only метрики, Grafana, алерты, установка и откат мониторинга.
 - `docs/troubleshooting.md` — разбор реальных проблем развёртывания (медленный OpenSearch, crash-loop, `--force-recreate`, pkill и др.).
