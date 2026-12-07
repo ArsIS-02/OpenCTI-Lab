@@ -98,6 +98,54 @@ python3 /tmp/opencti-seed.py
 podman exec trafficlens python3 -m trafficlens update-iocs --source opencti
 ```
 
+### Импорт активных блокировок BlockBoard
+
+`deploy/sync_blockboard_opencti.py` переносит активные IP и домены из BlockBoard в OpenCTI. SQLite открывается в режиме read-only; API BlockBoard и Keenetic не вызываются. По умолчанию выполняется только dry-run. Уже существующие STIX-паттерны пропускаются, источник, причина и TTL сохраняются в индикаторе. Поскольку исходный confidence фида в BlockBoard не хранится, новым объектам назначается явно обозначенный нейтральный score 50 (можно изменить параметром `--score`).
+
+```bash
+# На redos-server; ADMIN_CREDENTIALS.txt не выводится и не копируется в репозиторий.
+set -a; . ~/opencti/ADMIN_CREDENTIALS.txt; set +a
+python3 ~/opencti/sync_blockboard_opencti.py --report /tmp/blockboard-dryrun.json
+python3 ~/opencti/sync_blockboard_opencti.py --apply --limit 100 --report /tmp/blockboard-pilot.json
+python3 ~/opencti/sync_blockboard_opencti.py --apply --report /tmp/blockboard-apply.json
+```
+
+Это импорт по требованию, а не автоматическая двусторонняя синхронизация: существующие индикаторы не обновляются, снятые блокировки не удаляются из OpenCTI. После истечения `valid_until` индикатор остаётся в CTI как исторический объект, но не должен считаться актуальной блокировкой. Тесты: `python3 -m unittest discover -s tests -v`.
+
+**Особенность lifecycle OpenCTI:** `indicatorAdd` может заменить переданный `valid_until` датой, рассчитанной decay-правилом. Скрипт сравнивает результат с TTL BlockBoard и при расхождении дополнительно вызывает `indicatorFieldPatch`. Без этой проверки сроки импорта считать подтверждёнными нельзя.
+
+Проверено 2026-12-07: в BlockBoard 1076 активных уникальных IOC, в OpenCTI 1076 индикаторов и 1076 уникальных STIX-паттернов. Импортировано 976 новых объектов, 100 уже существовали. Итоговая сверка: 0 пропусков, 0 дублей, 0 ошибок источника, score и дат `valid_from`/`valid_until`.
+
+## Интерфейс и реальные данные
+
+Общая панель после импорта MITRE ATT&CK и IOC лаборатории:
+
+![Обзорная панель OpenCTI](docs/screenshots/dashboard.png)
+
+Реестр IOC после импорта BlockBoard:
+
+![Реестр индикаторов OpenCTI](docs/screenshots/indicators.png)
+
+Карточка импортированного IOC с источником, STIX-паттерном, score и фактическим TTL BlockBoard:
+
+![Карточка индикатора BlockBoard](docs/screenshots/indicator-detail.png)
+
+Карточка группировки из MITRE ATT&CK с псевдонимами и атрибутами:
+
+![Группировка APT28](docs/screenshots/intrusion-set-apt28.png)
+
+Каталог MITRE ATT&CK:
+
+![Техники MITRE ATT&CK](docs/screenshots/attack-patterns.png)
+
+Карточка техники с описанием, родительской техникой, тактикой и платформой:
+
+![Карточка техники T1003.008](docs/screenshots/attack-pattern-detail.png)
+
+Состояние коннекторов, worker и очереди обработки:
+
+![Интеграции OpenCTI](docs/screenshots/integrations.png)
+
 ## Ограничения PoC
 
 - У OpenSearch отключён security-плагин (только для изолированной лаборатории).
@@ -107,5 +155,6 @@ podman exec trafficlens python3 -m trafficlens update-iocs --source opencti
 
 ## Документы
 
+- `docs/runbook.md` — практический ранбук: ежедневные проверки, работа с IOC, импорт BlockBoard, запуск и регламент эксплуатации.
 - `docs/integration.md` — детали интеграции и сквозной тест.
 - `docs/troubleshooting.md` — разбор реальных проблем развёртывания (медленный OpenSearch, crash-loop, `--force-recreate`, pkill и др.).

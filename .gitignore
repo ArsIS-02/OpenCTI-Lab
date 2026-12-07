@@ -1,3 +1,5 @@
 .env
 ADMIN_CREDENTIALS.txt
 *.log
+__pycache__/
+*.py[cod]
