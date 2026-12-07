@@ -394,7 +394,36 @@ bash /home/redos/opencti/check-opensearch-security.sh
 
 При следующих запусках сравнивать отчёты с текущим состоянием BlockBoard, а не требовать совпадения с этими историческими числами.
 
-## 12. Ограничения PoC
+## 12. Наблюдаемость
+
+Дашборд: https://grafana.apps.monitoring.test/d/opencti-ops-overview
+
+`opencti-metrics.timer` каждые 2 минуты собирает read-only метрики GraphQL, восьми контейнеров, RabbitMQ и OpenSearch. Каждые 15 минут он дополнительно запускает существующий `sync_blockboard_opencti.py --audit`. Apply не выполняется, OpenCTI, BlockBoard, Keenetic и `blockboard-sync-state.json` не изменяются.
+
+Ежедневная проверка:
+
+```bash
+systemctl --user list-timers opencti-metrics.timer
+systemctl --user status opencti-metrics.service --no-pager
+journalctl --user -u opencti-metrics.service --since 30m --no-pager
+```
+
+На дашборде проверить:
+
+- `GraphQL`, `Сбор метрик` и `Результат audit` — OK;
+- время последнего успешного audit;
+- активные/истёкшие/отозванные IOC;
+- очереди и контейнеры worker/коннекторов;
+- OpenSearch и нераспределённые шарды;
+- место на `/`.
+
+Поле «Последний полный apply» показывает только фактический apply. Пока его не было, значение «Ещё не выполнялся» является нормой и не отменяет успешный audit. Два reactivation-кандидата по-прежнему не применяются автоматически.
+
+В Prometheus загружена группа `opencti-readonly-observability` из 8 правил. Проверка: `GET /api/v1/rules`, затем убедиться, что правила имеют `health=ok`; состояние `inactive` означает отсутствие текущего срабатывания. `yellow` single-node OpenSearch штатно не алертится.
+
+Полная установка, список метрик и порядок отката — в `docs/observability.md`.
+
+## 13. Ограничения PoC
 
 - OpenSearch security включён: TLS, собственная PKI и internal users. Security audit отключён для ограничения объёма служебных индексов; ротация PKI и паролей выполняется вручную.
 - TrafficLens и импортёр BlockBoard используют HTTPS и service-токены с минимальными правами. HTTP GraphQL остаётся на loopback и во внутренней сети контейнеров OpenCTI для диагностики и коннекторов.

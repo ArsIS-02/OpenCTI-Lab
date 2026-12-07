@@ -1,0 +1,82 @@
+groups:
+  - name: opencti-readonly-observability
+    rules:
+      - alert: OpenCTIGraphQLDown
+        expr: opencti_graphql_up == 0
+        for: 5m
+        labels:
+          severity: critical
+          service: opencti
+        annotations:
+          summary: OpenCTI GraphQL недоступен для read-only сборщика
+          description: Service-token не может прочитать индикаторы более 5 минут. Проверить платформу, HTTPS и срок действия токена.
+
+      - alert: OpenCTIMonitoringStale
+        expr: time() - opencti_monitoring_last_success_timestamp_seconds > 600
+        for: 10m
+        labels:
+          severity: warning
+          service: opencti
+        annotations:
+          summary: Метрики OpenCTI устарели
+          description: Полностью успешного сбора не было более 10 минут. Проверить opencti-metrics.timer и node_exporter.
+
+      - alert: OpenCTIContainerDown
+        expr: opencti_container_up == 0
+        for: 5m
+        labels:
+          severity: critical
+          service: opencti
+        annotations:
+          summary: Контейнер OpenCTI остановлен
+          description: '{{ $labels.container }} не находится в running более 5 минут.'
+
+      - alert: OpenCTIRabbitMQBacklog
+        expr: max(opencti_rabbitmq_queue_messages) > 100
+        for: 20m
+        labels:
+          severity: warning
+          service: opencti
+        annotations:
+          summary: Очередь OpenCTI не уменьшается
+          description: 'В {{ $labels.queue }} более 100 сообщений на протяжении 20 минут. Во время большого импорта проверить динамику, а не перезапускать worker вслепую.'
+
+      - alert: OpenCTIRabbitMQConsumerMissing
+        expr: opencti_rabbitmq_queue_messages > 0 and opencti_rabbitmq_queue_consumers == 0
+        for: 10m
+        labels:
+          severity: warning
+          service: opencti
+        annotations:
+          summary: У непустой очереди OpenCTI нет потребителей
+          description: '{{ $labels.queue }} содержит сообщения, но consumers=0 более 10 минут.'
+
+      - alert: OpenCTIOpenSearchRed
+        expr: opencti_opensearch_cluster_status == 2
+        for: 5m
+        labels:
+          severity: critical
+          service: opencti
+        annotations:
+          summary: OpenSearch OpenCTI в состоянии red
+          description: Проверить шарды, журналы и диск. Не удалять индексы или volumes.
+
+      - alert: OpenCTIAuditFailed
+        expr: opencti_blockboard_audit_success == 0
+        for: 20m
+        labels:
+          severity: warning
+          service: opencti
+        annotations:
+          summary: Read-only audit BlockBoard завершился ошибкой
+          description: Проверить журнал opencti-metrics.service. Audit не изменяет OpenCTI и BlockBoard.
+
+      - alert: OpenCTIAuditStale
+        expr: time() - opencti_blockboard_audit_last_success_timestamp_seconds > 3600
+        for: 30m
+        labels:
+          severity: warning
+          service: opencti
+        annotations:
+          summary: Давно не было успешной сверки BlockBoard
+          description: Успешного read-only audit не было более часа. Это контроль сверки, а не автоматический apply.
