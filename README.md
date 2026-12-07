@@ -140,6 +140,8 @@ python3 ~/opencti/sync_blockboard_opencti.py --apply --report /tmp/blockboard-ap
 
 Тесты: `python3 -m unittest discover -s tests -v` — **26 сценариев**: 18 для идемпотентности, чужих IOC, дублей, lifecycle-дат, отзыва/реактивации, state и параллельного запуска; 8 для `check-opensearch-security.sh` через mock `podman`, `curl` и `openssl` (успех, warning/expired certificates, HTTP, роль, TLS/CA, health и UI), без обращения к production.
 
+GitHub Actions (`.github/workflows/tests.yml`) запускает `bash -n deploy/*.sh` и все 26 тестов при каждом push и pull request на GitHub-hosted `ubuntu-latest` с Python 3.12. Self-hosted runner не используется: нагрузки на `redos-server` нет.
+
 Серверный audit версии 2.0 (2026-12-07): 1073 активных уникальных IOC, 976 управляемых индикаторов, 974 полностью совпадающих активных объекта, 99 активных внешних совпадений. Кандидаты на создание, обновление, реактивацию и отзыв — **0**; конфликты и `missing_from_blockboard` — **0**. State-файл не создавался, изменений в OpenCTI не выполнялось.
 
 После перевода интеграций на service-токены повторный audit с токеном импортёра успешно прочитал 1076 индикаторов и выявил два новых кандидата на реактивацию из-за изменившихся данных BlockBoard; они не применялись. TrafficLens с read-only токеном получил 1074 IOC с нулём ошибок. Запреты на изменение для TrafficLens, удаление и администрирование для импортёра подтверждены отказами API с использованием несуществующих ID, без изменения реальных объектов.
