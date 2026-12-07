@@ -392,11 +392,13 @@ PY
 
 1. В карточке IOC откройте обе external references и убедитесь, что ведут именно на нужные TrafficLens job и IRIS alert.
 2. Откройте sighting по `/dashboard/events/sightings/<sighting_id>` из отчёта.
-3. Проверьте направление `Indicator → sighted in/at → System`, имя узла, `Count = 1` и positive qualification (`x_opencti_negative=false`).
-4. Сверьте `First Seen` и `Last Seen` с TrafficLens `ts`. Интерфейс показывает локальное время браузера, поэтому учитывайте часовой пояс; OpenCTI хранит значение с миллисекундной точностью.
-5. Убедитесь, что обе external references также присутствуют на самом sighting.
+3. Проверьте направление `Indicator → sighted in/at → System`, имя узла, positive qualification (`x_opencti_negative=false`) и `Count`: 1 для первого наблюдения, больше 1 для агрегата.
+4. Для первого наблюдения сверьте `First Seen` и `Last Seen` с TrafficLens `ts`. Для агрегата проверьте, что `ts` находится внутри диапазона. Интерфейс показывает локальное время браузера, поэтому учитывайте часовой пояс; OpenCTI хранит значение с миллисекундной точностью.
+5. Убедитесь, что обе external references также присутствуют на самом sighting. У агрегата могут быть дополнительные ссылки от других подтверждённых наблюдений.
 
-Повторный apply используется как контроль идемпотентности и не должен создать дубликаты:
+OpenCTI 7 объединяет наблюдения одной пары `Indicator → System` в один sighting: минимальное и максимальное время образуют диапазон, `Count` увеличивается, ссылки накапливаются. Если mutation объединила наблюдение с уже существующим объектом, отчёт содержит `sighting.merged_into_existing=true` и `sighting.created=false`.
+
+Повторный apply используется как контроль идемпотентности и не должен создать дубликаты или повторно увеличить `Count`:
 
 ```bash
 python3 ~/opencti/link_investigation_opencti.py \
@@ -416,7 +418,7 @@ python3 -c 'import json; r=json.load(open("/home/redos/opencti/investigation-rep
 
 Sighting фиксирует только наблюдение IOC в указанном PCAP. Он не назначает группировку, не подтверждает компрометацию и не отправляет команду BlockBoard/Keenetic. Score, `revoked` и TTL инструмент не изменяет.
 
-Проверенный лабораторный пример: `evil-c2.example`, TrafficLens `20261123-101302-f172`, IRIS `1330`, sighting `3580101b-ed11-4955-ae55-824d31d24d01`. Это демонстрационный PCAP, а не реальная атака. Скриншоты цепочки, полный формат manifest, ID ссылок и 13 автотестов: `docs/investigations.md`.
+Проверенные лабораторные наблюдения `evil-c2.example`: TrafficLens `20261123-101302-f172` → IRIS `1330` и TrafficLens `20261116-101302-91ba` → IRIS `1093`. OpenCTI объединил их в sighting `3580101b-ed11-4955-ae55-824d31d24d01` с диапазоном `2026-11-16T05:14:10.674Z` — `2026-11-23T05:14:13.448Z`, `Count = 2` и четырьмя external references. Это демонстрационные PCAP, а не реальная атака. Скриншоты цепочки, полный формат manifest, ID ссылок и 14 автотестов: `docs/investigations.md`.
 
 ## 7. Запуск и перезапуск
 

@@ -138,9 +138,9 @@ python3 ~/opencti/sync_blockboard_opencti.py --apply --report /tmp/blockboard-ap
 
 **Особенность lifecycle OpenCTI:** создание и реактивация могут изменить `valid_until` через decay-правило. Скрипт повторно сверяет даты и при необходимости вызывает `indicatorFieldPatch`; для бессрочной блокировки рассчитанная дата очищается. Если OpenCTI не сохранил ожидаемый TTL или `revoked`, операция считается ошибкой.
 
-Тесты: `python3 -m unittest discover -s tests -v` — **48 сценариев**: 18 для идемпотентности, чужих IOC, дублей, lifecycle-дат, отзыва/реактивации, state и параллельного запуска; 8 для `check-opensearch-security.sh` через mock `podman`, `curl` и `openssl`; 9 для read-only сборщика метрик, lifecycle-классификации, pagination, audit-режима и textfile; 13 для evidence-ссылок и sightings. Обращения к production в тестах нет.
+Тесты: `python3 -m unittest discover -s tests -v` — **49 сценариев**: 18 для идемпотентности, чужих IOC, дублей, lifecycle-дат, отзыва/реактивации, state и параллельного запуска; 8 для `check-opensearch-security.sh` через mock `podman`, `curl` и `openssl`; 9 для read-only сборщика метрик, lifecycle-классификации, pagination, audit-режима и textfile; 14 для evidence-ссылок и sightings. Обращения к production в тестах нет.
 
-GitHub Actions (`.github/workflows/tests.yml`) запускает `bash -n deploy/*.sh` и все 48 тестов при каждом push и pull request на GitHub-hosted `ubuntu-latest` с Python 3.12. Self-hosted runner не используется: нагрузки на `redos-server` нет.
+GitHub Actions (`.github/workflows/tests.yml`) запускает `bash -n deploy/*.sh` и все 49 тестов при каждом push и pull request на GitHub-hosted `ubuntu-latest` с Python 3.12. Self-hosted runner не используется: нагрузки на `redos-server` нет.
 
 Ветка `main` защищена: merge требует актуальной ветки и успешного check `unit-tests`; правило действует и для администраторов. Force-push и удаление `main` запрещены. Изменения публикуются через feature branch и pull request, без обхода проверки.
 
@@ -154,9 +154,9 @@ GitHub Actions (`.github/workflows/tests.yml`) запускает `bash -n deplo
 
 ## Связь IOC с расследованиями
 
-`deploy/link_investigation_opencti.py` связывает существующий IOC с первичными доказательствами TrafficLens и IRIS и создаёт один evidence-based sighting. По умолчанию работает dry-run; manifest проверяет совпадение indicator/job/alert ID, STIX-паттерна, HTTPS-ссылок и времени. Повторный apply идемпотентен, score, `revoked`, TTL, блокировки и атрибуция не изменяются.
+`deploy/link_investigation_opencti.py` связывает существующий IOC с первичными доказательствами TrafficLens и IRIS и создаёт evidence-based sighting. По умолчанию работает dry-run; manifest проверяет совпадение indicator/job/alert ID, STIX-паттерна, HTTPS-ссылок и времени. Повторный apply идемпотентен, score, `revoked`, TTL, блокировки и атрибуция не изменяются. Несколько наблюдений одной пары `Indicator → System` OpenCTI объединяет в один sighting с общим диапазоном дат, счётчиком и набором ссылок; скрипт распознаёт такую агрегацию и не увеличивает счётчик повторно.
 
-Проверенный пример: `evil-c2.example` → TrafficLens `20261123-101302-f172` → IRIS `1330` → sighting `3580101b-ed11-4955-ae55-824d31d24d01`. Созданы две внешние ссылки и реальный System-актив `redos-server.monitoring.test`; повторный запуск не создал дубликатов. Наблюдение относится к демонстрационному PCAP и не является атрибуцией атаки.
+Проверенные наблюдения `evil-c2.example`: TrafficLens `20261123-101302-f172` → IRIS `1330` и TrafficLens `20261116-101302-91ba` → IRIS `1093`. Они объединены в sighting `3580101b-ed11-4955-ae55-824d31d24d01` с четырьмя внешними ссылками и `attribute_count=2`; повторная проверка не создала дубликатов. Наблюдения относятся к демонстрационным PCAP и не являются атрибуцией атаки.
 
 Manifest, команды, фактические ID, восстановление после ошибки и ограничения: `docs/investigations.md`.
 

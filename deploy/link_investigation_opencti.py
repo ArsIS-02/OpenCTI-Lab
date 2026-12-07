@@ -4,7 +4,8 @@
 The manifest must prove that the indicator, TrafficLens job and IRIS alert
 belong to the same observation. The default mode is dry-run. --apply creates
 only missing external references, their indicator links, one real System
-identity when needed, and one positive (non-negative) STIX sighting.
+identity when needed, and positive STIX sighting evidence. OpenCTI can merge
+independent observations of one indicator/System pair into an existing sighting.
 
 This tool does not create indicators, change scores/revoked/TTL, attribute
 threat actors, call BlockBoard/Keenetic, or retry failed mutations blindly.
@@ -323,10 +324,40 @@ class InvestigationLinker:
         )["stixSightingRelationships"]
         return connection_nodes(page)
 
+    def _sighting_contains_evidence(self, node):
+        """OpenCTI merges repeated sightings of one indicator/System pair."""
+        expected = self.manifest
+        expected_references = {
+            f"trafficlens-job:{expected['trafficlens']['job_id']}",
+            f"iris-alert:{expected['iris']['alert_id']}",
+        }
+        actual_references = {
+            ref.get("external_id")
+            for ref in connection_nodes(node.get("externalReferences"))
+        }
+        if not expected_references.issubset(actual_references):
+            return False
+        observed = opencti_time(
+            expected["trafficlens"]["observed_at"], "trafficlens.observed_at"
+        )
+        first_seen = opencti_time(node.get("first_seen"), "sighting.first_seen")
+        last_seen = opencti_time(node.get("last_seen"), "sighting.last_seen")
+        count = node.get("attribute_count")
+        return (
+            first_seen <= observed <= last_seen
+            and isinstance(count, int)
+            and not isinstance(count, bool)
+            and count >= 1
+            and node.get("x_opencti_negative") is False
+        )
+
     def _matching_sighting(self, sightings):
         expected = self.manifest
         matches = []
         for node in sightings:
+            if self._sighting_contains_evidence(node):
+                matches.append(node)
+                continue
             same_time = (
                 opencti_time(node.get("first_seen"), "sighting.first_seen")
                 == opencti_time(expected["trafficlens"]["observed_at"], "trafficlens.observed_at")
@@ -365,12 +396,7 @@ class InvestigationLinker:
         valid = (
             sighting.get("fromId") == expected["indicator"]["id"]
             and sighting.get("toId") == system_id
-            and opencti_time(sighting.get("first_seen"), "sighting.first_seen")
-            == opencti_time(expected["trafficlens"]["observed_at"], "trafficlens.observed_at")
-            and opencti_time(sighting.get("last_seen"), "sighting.last_seen")
-            == opencti_time(expected["trafficlens"]["observed_at"], "trafficlens.observed_at")
-            and sighting.get("attribute_count") == 1
-            and sighting.get("x_opencti_negative") is False
+            and self._sighting_contains_evidence(sighting)
             and set(reference_ids).issubset(evidence_ids)
         )
         if not valid:
@@ -461,9 +487,12 @@ class InvestigationLinker:
             system = self._observed_system()
             report["planned"]["create_observed_system"] = system is None
             sighting = None
+            existing_sighting_ids = set()
             if system:
                 self.action = "read-sightings"
-                sighting = self._matching_sighting(self._sightings(system["id"]))
+                existing_sightings = self._sightings(system["id"])
+                existing_sighting_ids = {node["id"] for node in existing_sightings}
+                sighting = self._matching_sighting(existing_sightings)
             report["planned"]["create_sighting"] = sighting is None
             report["external_references"] = reference_states
             report["observed_system"] = {
@@ -474,6 +503,7 @@ class InvestigationLinker:
             report["sighting"] = {
                 "id": sighting.get("id") if sighting else None,
                 "created": False,
+                "merged_into_existing": False,
             }
 
             if apply:
@@ -529,7 +559,10 @@ class InvestigationLinker:
                             "externalReferences": [state["id"] for state in reference_states],
                         }},
                     )["stixSightingRelationshipAdd"]
-                    report["sighting"]["created"] = True
+                    report["sighting"]["created"] = sighting["id"] not in existing_sighting_ids
+                    report["sighting"]["merged_into_existing"] = (
+                        sighting["id"] in existing_sighting_ids
+                    )
                 report["sighting"]["id"] = sighting["id"]
                 self.action = "verify"
                 report["verification"] = {

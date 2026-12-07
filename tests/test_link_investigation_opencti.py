@@ -58,6 +58,7 @@ class FakeGraphQL:
         self.mutation_count = 0
         self.fail_before = None
         self.fail_after = None
+        self.aggregate_sightings = False
 
     def _indicator_node(self):
         return {
@@ -130,6 +131,27 @@ class FakeGraphQL:
             data = copy.deepcopy(variables["input"])
             reference_ids = data.pop("externalReferences")
             refs = [node for node in self.references if node["id"] in reference_ids]
+            if self.aggregate_sightings:
+                existing = next((node for node in self.sightings if (
+                    node["fromId"] == data["fromId"] and node["toId"] == data["toId"]
+                )), None)
+                if existing:
+                    first_seen = min(existing["first_seen"], data["first_seen"])
+                    last_seen = max(existing["last_seen"], data["last_seen"])
+                    count = existing["attribute_count"] + 1
+                    combined_refs = {
+                        node["id"]: node
+                        for node in MODULE.connection_nodes(existing["externalReferences"])
+                    }
+                    combined_refs.update({node["id"]: node for node in refs})
+                    existing.update(data)
+                    existing.update(
+                        first_seen=first_seen,
+                        last_seen=last_seen,
+                        attribute_count=count,
+                        externalReferences=ref_connection(combined_refs.values()),
+                    )
+                    return {"stixSightingRelationshipAdd": copy.deepcopy(existing)}
             node = {
                 "id": f"sighting-{len(self.sightings) + 1}",
                 **data,
@@ -217,6 +239,49 @@ class InvestigationLinkerTest(unittest.TestCase):
         self.assertEqual(len(self.api.identities), 1)
         self.assertEqual(len(self.api.sightings), 1)
         self.assertEqual(self.api.mutation_count, 6)
+
+    def test_opencti_aggregates_independent_observation_idempotently(self):
+        self.api.aggregate_sightings = True
+        first = self.linker().run(apply=True)
+        self.assertIsNone(first["failed"])
+        second_document = copy.deepcopy(VALID)
+        second_document["trafficlens"].update(
+            job_id="20261116-101302-91ba",
+            report_url=(
+                "https://trafficlens.apps.monitoring.test/"
+                "jobs/20261116-101302-91ba#ioc"
+            ),
+            observed_at="2026-11-16T05:14:10.674332Z",
+        )
+        second_document["iris"].update(
+            alert_id=1093,
+            alert_url="https://iris.apps.monitoring.test/alerts/1093",
+            event_time="2026-11-16T05:14:10.727000Z",
+        )
+        second = MODULE.InvestigationLinker(
+            self.api, self.manifest(second_document)
+        ).run(apply=True)
+        self.assertIsNone(second["failed"])
+        self.assertFalse(second["sighting"]["created"])
+        self.assertTrue(second["sighting"]["merged_into_existing"])
+        self.assertEqual(second["sighting"]["id"], first["sighting"]["id"])
+        self.assertEqual(len(self.api.sightings), 1)
+        sighting = self.api.sightings[0]
+        self.assertEqual(sighting["first_seen"], "2026-11-16T05:14:10.674332Z")
+        self.assertEqual(sighting["last_seen"], VALID["trafficlens"]["observed_at"])
+        self.assertEqual(sighting["attribute_count"], 2)
+        self.assertEqual(len(self.api.references), 4)
+        self.assertEqual(len(MODULE.connection_nodes(sighting["externalReferences"])), 4)
+        self.assertTrue(second["verification"]["passed"])
+        mutation_count = self.api.mutation_count
+        repeated = MODULE.InvestigationLinker(
+            self.api, self.manifest(second_document)
+        ).run(apply=True)
+        self.assertIsNone(repeated["failed"])
+        self.assertFalse(repeated["planned"]["create_sighting"])
+        self.assertEqual(self.api.mutation_count, mutation_count)
+        self.assertEqual(self.api.sightings[0]["attribute_count"], 2)
+        self.assertTrue(repeated["verification"]["passed"])
 
     def test_recovers_orphan_reference_without_duplicate(self):
         self.api.fail_before = MODULE.EXTERNAL_REFERENCE_LINK
