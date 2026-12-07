@@ -32,7 +32,7 @@ BlockBoard SQLite (read-only) → sync_blockboard_opencti.py → OpenCTI
 - Плитка Atrium: группа **Security**.
 - Хост: `redos-server.monitoring.test`, пользователь `redos`.
 - Рабочий каталог: `/home/redos/opencti`.
-- GraphQL: `POST http://127.0.0.1:8888/graphql` с заголовком `Authorization: Bearer <token>`.
+- GraphQL для интеграций: `POST https://opencti.apps.monitoring.test/graphql` с заголовком `Authorization: Bearer <token>`. Локальный диагностический endpoint: `http://127.0.0.1:8888/graphql`.
 
 ### 2.1. Разделение учётных записей
 
@@ -47,6 +47,21 @@ BlockBoard SQLite (read-only) → sync_blockboard_opencti.py → OpenCTI
 TrafficLens не имеет `KNOWLEDGE_KNUPDATE`; импортёр не имеет `KNOWLEDGE_KNUPDATE_KNDELETE` и `SETTINGS_SETACCESSES`. Права администратора этим сервисам не назначать. Роли Administrator, Connector и Default не изменялись.
 
 Не копировать токены и пароли в Git, скриншоты, отчёты или сообщения. После загрузки учётных данных в shell не выполнять `env`, `set` или вывод содержимого файла. Для импортёра явно удалять `OPENCTI_ADMIN_TOKEN` из окружения, чтобы вместо service-токена не был случайно выбран admin-token.
+
+### 2.2. HTTPS и доверие к внутреннему CA
+
+Обе интеграции используют `https://opencti.apps.monitoring.test`. Caddy завершает TLS; внутренний HTTP `127.0.0.1:8888` остаётся для диагностики платформы и коннекторов. Отключать проверку TLS у клиентов не требуется.
+
+Для TrafficLens:
+
+- в `~/.config/containers/systemd/trafficlens.container` задан `AddHost=opencti.apps.monitoring.test:169.254.1.2` — фактический адрес `host.containers.internal` в текущей rootless-сети Podman;
+- root CA Caddy скопирован в `~/trafficlens/data/config/opencti-ca.pem` с правами `644` и контекстом `container_file_t`;
+- в `~/trafficlens/data/config/trafficlens.yaml` задан `iocs.opencti.verify_tls: /data/config/opencti-ca.pem`;
+- `TL_OPENCTI_URL=https://opencti.apps.monitoring.test` находится в `~/.config/trafficlens.env` с правами `600`.
+
+В `~/opencti/SYNC_CREDENTIALS.txt` импортёра дополнительно задан `OPENCTI_URL=https://opencti.apps.monitoring.test`. Импортёр выполняется на хосте и использует системное хранилище доверенных CA; перезапуск сервиса ему не нужен.
+
+Повторная настройка и ротация CA выполняются скриптом `~/opencti/configure-trafficlens-opencti.sh`. Он сохраняет env, unit, YAML и прежний CA в `~/opencti/backups/trafficlens-https-*`, затем перезапускает только TrafficLens. При замене root CA Caddy нужно повторить скрипт; обычное продление leaf-сертификата тем же CA не требует изменений.
 
 ## 3. Ежедневная проверка
 
@@ -64,13 +79,16 @@ TrafficLens не имеет `KNOWLEDGE_KNUPDATE`; импортёр не имее
 ```bash
 cd ~/opencti
 podman ps --format 'table {{.Names}}\t{{.Status}}'
-curl -sS -o /dev/null -w 'OpenCTI UI: %{http_code}\n' http://127.0.0.1:8888/login
+curl -sS -o /dev/null -w 'OpenCTI HTTPS UI: %{http_code}\n' https://opencti.apps.monitoring.test/login
+systemctl --user is-active trafficlens
+podman inspect trafficlens --format '{{.State.Health.Status}}'
 podman exec opencti_opensearch_1 curl -fsS http://localhost:9200/_cluster/health?pretty
 ```
 
 Ожидаемый результат:
 
-- UI возвращает HTTP `200`;
+- HTTPS UI возвращает HTTP `200`;
+- TrafficLens имеет состояния `active` и `healthy`;
 - контейнеры платформы, worker и коннекторов запущены;
 - OpenSearch отвечает, кластер со временем находится в `yellow` или `green` (single-node без реплик может штатно оставаться `yellow`).
 
@@ -226,11 +244,11 @@ podman exec trafficlens python3 -m trafficlens update-iocs --source opencti
 
 1. Под admin-token создать для `TrafficLens service` новый токен через `userAdminTokenAdd` с `duration: DAYS_365`; plaintext-токен возвращается только один раз.
 2. Сохранить прежний `~/opencti/TRAFFICLENS_CREDENTIALS.txt` отдельно с правами `600`, затем атомарно записать новое значение `TL_OPENCTI_TOKEN` в credential-файл. Не выводить значение в терминал.
-3. Выполнить `bash ~/opencti/configure-trafficlens-opencti.sh`. Скрипт автоматически прочитает service-файл, создаст резервную копию `~/.config/trafficlens.env`, перезапустит только TrafficLens и выполнит обновление IOC.
-4. Убедиться в `TRAFFICLENS_OPENCTI_OK`, `feed_ok` и `errs: 0`.
+3. Выполнить `bash ~/opencti/configure-trafficlens-opencti.sh`. Скрипт автоматически прочитает service-файл, создаст резервные копии env, unit, YAML и CA в `~/opencti/backups/trafficlens-https-*`, перезапустит только TrafficLens и выполнит обновление IOC.
+4. Убедиться в `TRAFFICLENS_OPENCTI_HTTPS_OK`, `feed_ok` и `errs: 0`.
 5. Только после успешной проверки отозвать прежний токен через `userAdminTokenRevoke`.
 
-Если проверка не прошла, восстановить прежний credential-файл и повторить скрипт либо восстановить последний `~/.config/trafficlens.env.bak.*` и выполнить `systemctl --user restart trafficlens`. После отката снова проверить обновление IOC; не отзывать работающий прежний токен до завершения разбора.
+Если проверка не прошла, восстановить прежний credential-файл и повторить скрипт. Для отката конфигурации скопировать обратно файлы `trafficlens.env`, `trafficlens.container`, `trafficlens.yaml` и при наличии `opencti-ca.pem` из последнего каталога `~/opencti/backups/trafficlens-https-*` в их исходные расположения. Затем выполнить `systemctl --user daemon-reload && systemctl --user restart trafficlens` и снова проверить обновление IOC. Не отзывать работающий прежний токен до завершения разбора.
 
 ### 6.2. Ротация токена импортёра BlockBoard
 
@@ -338,11 +356,13 @@ OpenCTI Datasets поставляет маркировки, организаци
 
 После разделения токенов 07.12.2026 каждый service account увидел **1076** индикаторов, как и администратор. TrafficLens импортировал **1074** IOC с `errs: 0`; запрет изменения knowledge подтверждён отказом API. Импортёр успешно выполнил audit с минимальным токеном; удаление knowledge и чтение ролей запрещены. Этот audit показал уже **1076** активных уникальных IOC, **100** внешних совпадений и **2** кандидата на реактивацию: данные BlockBoard изменились после предыдущей сверки. Изменения не применялись, state-файл не записывался.
 
+После перевода интеграций на HTTPS 07.12.2026 TrafficLens повторно получил **1074** IOC с `feed_ok` и `errs: 0`, а его контейнер остался `active`/`healthy`. HTTPS-audit импортёра завершился без ошибок: **1076** активных уникальных IOC, **974** unchanged, **100** внешних совпадений и те же **2** кандидата на реактивацию. Изменения не применялись, state-файл не создавался.
+
 При следующих запусках сравнивать отчёты с текущим состоянием BlockBoard, а не требовать совпадения с этими историческими числами.
 
 ## 12. Ограничения PoC
 
 - У OpenSearch отключён security-плагин; это допустимо только для изолированной лаборатории.
-- Внутренний API использует HTTP; TrafficLens и импортёр BlockBoard уже разделены по service-токенам с минимальными правами.
+- TrafficLens и импортёр BlockBoard используют HTTPS и service-токены с минимальными правами. HTTP GraphQL остаётся на loopback и во внутренней сети контейнеров OpenCTI для диагностики и коннекторов.
 - Синхронизация BlockBoard запускается вручную; она не удаляет историю и не отзывает IOC, полностью исчезнувшие из БД, без ручного разбора.
-- Следующие шаги укрепления: HTTPS для внутреннего API, security OpenSearch и документированное резервное копирование.
+- Следующие шаги укрепления: security OpenSearch и документированное резервное копирование.

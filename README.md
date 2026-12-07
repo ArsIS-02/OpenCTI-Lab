@@ -21,7 +21,7 @@ BlockBoard → Keenetic (RCI CLI)  ── блокировка адресов н
 
 - Хост: `redos-server.monitoring.test`, rootless Podman + podman-compose, каталог `/home/redos/opencti`.
 - Веб-доступ: `https://opencti.apps.monitoring.test` (Caddy с внутренним CA, маршрут генерируется из `services.yaml` Atrium).
-- Внутренний адрес API для TrafficLens: `http://host.containers.internal:8888` (оба на одном хосте).
+- API для TrafficLens и импортёра BlockBoard: `https://opencti.apps.monitoring.test` (Caddy с внутренним CA). Локальный `http://127.0.0.1:8888` оставлен для диагностики платформы и внутренних коннекторов.
 
 ## Стек
 
@@ -66,14 +66,16 @@ TrafficLens использует отдельный service account **TrafficLen
 bash deploy/configure-trafficlens-opencti.sh
 ```
 
-Скрипт автоматически загружает `TL_OPENCTI_TOKEN` из service-файла (явно переданная переменная имеет приоритет), сохраняет резервную копию `~/.config/trafficlens.env` и прописывает:
+Скрипт автоматически загружает `TL_OPENCTI_TOKEN` из service-файла (явно переданная переменная имеет приоритет), создаёт каталог резервных копий `~/opencti/backups/trafficlens-https-*` и настраивает HTTPS:
 
 ```
-TL_OPENCTI_URL=http://host.containers.internal:8888
+TL_OPENCTI_URL=https://opencti.apps.monitoring.test
 TL_OPENCTI_TOKEN=<service token>
 ```
 
-Затем он перезапускает только `trafficlens` и запускает `update-iocs --source opencti`; контейнеры OpenCTI не пересоздаются. Источник включается автоматически при наличии URL и токена (`trafficlens/config.py`). Ротация и откат описаны в `docs/runbook.md`.
+В Quadlet добавляется `AddHost=opencti.apps.monitoring.test:<адрес host.containers.internal>`, root CA Caddy копируется в `~/trafficlens/data/config/opencti-ca.pem`, а в YAML задаётся `iocs.opencti.verify_tls: /data/config/opencti-ca.pem`. Проверка сертификата остаётся включённой.
+
+Затем скрипт перезапускает только `trafficlens`, ждёт состояния active/healthy и запускает `update-iocs --source opencti`; контейнеры OpenCTI не пересоздаются. Успех подтверждается маркером `TRAFFICLENS_OPENCTI_HTTPS_OK` только при `feed_ok` и `errs: 0`. Источник включается автоматически при наличии URL и токена (`trafficlens/config.py`). Ротация и откат описаны в `docs/runbook.md`.
 
 Проверка сквозная: создать indicator через GraphQL (`indicatorAdd`) учётной записью с правом записи, выполнить `update-iocs`, убедиться, что IOC появился в `trafficlens.db`. Примеры — в `docs/integration.md`.
 
@@ -117,6 +119,7 @@ podman exec trafficlens python3 -m trafficlens update-iocs --source opencti
 
 ```bash
 # На redos-server; используется service-token с KNUPDATE, без admin-прав.
+# В SYNC_CREDENTIALS.txt также задан OPENCTI_URL=https://opencti.apps.monitoring.test
 unset OPENCTI_ADMIN_TOKEN
 set -a; . ~/opencti/SYNC_CREDENTIALS.txt; set +a
 python3 ~/opencti/sync_blockboard_opencti.py --audit --report /tmp/blockboard-audit.json
@@ -133,6 +136,8 @@ python3 ~/opencti/sync_blockboard_opencti.py --apply --report /tmp/blockboard-ap
 Серверный audit версии 2.0 (2026-12-07): 1073 активных уникальных IOC, 976 управляемых индикаторов, 974 полностью совпадающих активных объекта, 99 активных внешних совпадений. Кандидаты на создание, обновление, реактивацию и отзыв — **0**; конфликты и `missing_from_blockboard` — **0**. State-файл не создавался, изменений в OpenCTI не выполнялось.
 
 После перевода интеграций на service-токены повторный audit с токеном импортёра успешно прочитал 1076 индикаторов и выявил два новых кандидата на реактивацию из-за изменившихся данных BlockBoard; они не применялись. TrafficLens с read-only токеном получил 1074 IOC с нулём ошибок. Запреты на изменение для TrafficLens, удаление и администрирование для импортёра подтверждены отказами API с использованием несуществующих ID, без изменения реальных объектов.
+
+После перевода обеих интеграций на HTTPS повторный запуск настроечного скрипта подтвердил `feed_ok`, 1074 IOC и `errs: 0`; HTTPS-audit импортёра завершился без ошибок и без создания state-файла. Два кандидата на реактивацию по-прежнему не применялись.
 
 Первичный импорт 2026-12-07: в BlockBoard было 1076 активных уникальных IOC, в OpenCTI — 1076 индикаторов и 1076 уникальных STIX-паттернов. Создано 976 новых объектов, 100 уже существовали из TrafficLens. Итоговая сверка первичного импорта: 0 пропусков, 0 дублей, 0 ошибок источника, score и дат `valid_from`/`valid_until`.
 
@@ -172,7 +177,8 @@ python3 ~/opencti/sync_blockboard_opencti.py --apply --report /tmp/blockboard-ap
 - GraphQL introspection выключен штатно — mutation проверять по документации OpenCTI.
 - MITRE-коннектор импортирует базу ATT&CK в фоне долго — UI и API при этом работают.
 - TrafficLens и импортёр BlockBoard используют отдельные service-токены с минимальными правами и ежегодной ротацией; admin-token остаётся только для администрирования, worker и коннекторов.
-- Следующие шаги укрепления: HTTPS для внутреннего API, включение security OpenSearch, документированное резервное копирование.
+- TrafficLens и импортёр BlockBoard используют HTTPS через Caddy; HTTP остаётся только на loopback и во внутренней сети контейнеров OpenCTI.
+- Следующие шаги укрепления: включение security OpenSearch и документированное резервное копирование.
 
 ## Документы
 

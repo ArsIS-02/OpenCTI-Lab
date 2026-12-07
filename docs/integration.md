@@ -7,12 +7,20 @@
 3. **FeedPipe** (BlockBoard) читает `~/trafficlens/data/trafficlens.db` и отбирает только `ip`/`domain` с `confidence >= FP_MIN_CONF` (по умолчанию **80**), `last_seen` не старше 30 дней. Непубличные IP (RFC1918, TEST-NET и др.) и домены `.test/.local/...` отбрасываются.
 4. **BlockBoard** блокирует отобранное на Keenetic через RCI CLI (без перезагрузок роутера и без входов в веб-конфигуратор).
 
+## HTTPS для интеграций
+
+TrafficLens и импортёр BlockBoard обращаются к `https://opencti.apps.monitoring.test/graphql`. Caddy завершает TLS и проксирует запросы в OpenCTI; сертификат выдан внутренним CA лаборатории. Локальный HTTP `127.0.0.1:8888` остаётся доступен для диагностики и внутренних коннекторов, но эти две интеграции его не используют.
+
+Для rootless TrafficLens в Quadlet задан маршрут `AddHost=opencti.apps.monitoring.test:169.254.1.2`: это адрес `host.containers.internal` в текущей сети Podman. Имя хоста в URL, HTTP Host и TLS SNI сохраняется. Root CA находится в `/data/config/opencti-ca.pem`, а `iocs.opencti.verify_tls` указывает на этот файл. Проверка TLS не отключается.
+
+`deploy/configure-trafficlens-opencti.sh` автоматически определяет адрес `host.containers.internal`, копирует CA, сохраняет SELinux-контекст, обновляет unit/YAML/env и перезапускает только TrafficLens. Перед изменениями создаётся отдельный каталог `~/opencti/backups/trafficlens-https-*`.
+
 ## Проверка API
 
 ```bash
 # Read-only проверка с service-токеном TrafficLens.
 set -a; . ~/opencti/TRAFFICLENS_CREDENTIALS.txt; set +a
-curl -sS -X POST http://127.0.0.1:8888/graphql \
+curl -sS -X POST https://opencti.apps.monitoring.test/graphql \
   -H "Authorization: Bearer $TL_OPENCTI_TOKEN" -H "Content-Type: application/json" \
   -d '{"query":"query { indicators(first: 1) { pageInfo { globalCount } } }"}'
 ```
@@ -92,14 +100,14 @@ BlockBoard SQLite (mode=ro) → sync_blockboard_opencti.py → OpenCTI indicator
 - каждый service-token видел **1076** индикаторов, как и администратор;
 - TrafficLens получил отказ на mutation изменения индикатора;
 - импортёр получил отказ на удаление индикатора и чтение ролей;
-- `update-iocs --source opencti` завершился с `feed_ok`, **1074** IOC в TrafficLens и **0** ошибок;
-- audit импортёра с service-token завершился без ошибок и без записи state-файла; два новых кандидата на реактивацию остались неприменёнными.
+- после перевода на HTTPS `update-iocs --source opencti` завершился с `feed_ok`, **1074** IOC в TrafficLens и **0** ошибок;
+- HTTPS-audit импортёра с service-token завершился без ошибок и без создания state-файла; два новых кандидата на реактивацию остались неприменёнными.
 
 Ротация выполняется через `userAdminTokenAdd` с `DAYS_365`, обновление соответствующего credential-файла и проверку интеграции. Только после успеха старый токен отзывается через `userAdminTokenRevoke`. Подробная последовательность и откат — в `docs/runbook.md`.
 
 ## Эксплуатация
 
 - Смена **пароля** администратора OpenCTI на service-токены интеграций не влияет.
-- Для TrafficLens после ротации выполняется `bash deploy/configure-trafficlens-opencti.sh`; скрипт создаёт резервную копию env и перезапускает только TrafficLens.
+- Для TrafficLens после ротации выполняется `bash deploy/configure-trafficlens-opencti.sh`; скрипт создаёт резервные копии env, unit, YAML и CA, затем перезапускает только TrafficLens.
 - Для импортёра достаточно обновить `SYNC_CREDENTIALS.txt` и выполнить `--audit`; перезапуск сервиса не требуется.
 - Admin-token по-прежнему необходим worker и коннекторам OpenCTI; их конфигурация не менялась.
