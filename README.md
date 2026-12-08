@@ -214,6 +214,16 @@ https://grafana.apps.monitoring.test/d/opencti-ops-overview
 
 Установка, метрики, правила, проверка и откат: `docs/observability.md`.
 
+## Дашборды
+
+Три настраиваемых дашборда внутри OpenCTI создаются идемпотентным скриптом `deploy/build_dashboards.py` (GraphQL `workspaceAdd` + `workspaceFieldPatch` с манифестом):
+
+- **«Лаборатория: IoC и блокировки»** — счётчики IoC (всего / score ≥ 80 / отозванные / sightings), динамика по дням, распределение по score, списки свежих IoC и sightings, heatmap активности;
+- **«Обзор угроз (MITRE ATT&CK)»** — счётчики сущностей TI, новые Intrusion Sets и Malware, динамика Attack Patterns;
+- **«Платформа: состав базы»** — объёмы сущностей и связей, распределения по типам, последние созданные объекты.
+
+Формат манифеста и повторный запуск: `docs/dashboards.md`.
+
 ## Ограничения PoC
 
 - OpenSearch использует self-signed PKI и internal users лаборатории; security audit отключён, ротация сертификатов выполняется вручную.
