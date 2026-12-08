@@ -84,6 +84,31 @@ BlockBoard SQLite (mode=ro) → sync_blockboard_opencti.py → OpenCTI indicator
 
 Ограничения: это не двусторонняя синхронизация и не автоматическое расписание. Снятие блокировки не удаляет объект из OpenCTI, а полностью исчезнувшие из БД записи требуют ручного разбора. Score 50 является нейтральным значением, а не восстановленной оценкой исходного фида.
 
+## Sightings из TrafficLens в OpenCTI
+
+`deploy/sync_trafficlens_sightings.py` переносит наблюдения TrafficLens (где IOC встречался в задачах анализа pcap) в OpenCTI как STIX sightings:
+
+```text
+TrafficLens SQLite (snapshot, mode=ro) → sync_trafficlens_sightings.py → OpenCTI sightings
+```
+
+- агрегация по значению: число задач, `first_seen`/`last_seen`;
+- сопоставление с индикаторами — только точное, по значению STIX-паттерна (не поиском); значения без индикатора пропускаются и попадают в отчёт `unmatched` (индикаторы этот скрипт не создаёт);
+- `where_sighted` — системная идентичность `trafficlens.monitoring.test` (создаётся при первом `--apply`);
+- повторный запуск пропускает пары индикатор/система с уже записанным `last_seen`, дублей нет.
+
+По умолчанию dry-run; изменения — только с `--apply`:
+
+```bash
+python3 deploy/sync_trafficlens_sightings.py --report /tmp/tl-sightings-dry.json
+python3 deploy/sync_trafficlens_sightings.py --apply --report /tmp/tl-sightings-apply.json
+```
+
+Первый запуск (2026-12-08): 4 наблюдаемых TrafficLens значения, 1 точное совпадение
+(`evil-c2.example`, 18 задач, 09.11–07.12) → sighting `37f571fd-…` с `attribute_count: 18`.
+Демо-значения без индикаторов (203.0.113.66, eicar-sha256, 198.51.100.23/payload.exe)
+пропущены по правилу «нет индикатора — нет sighting».
+
 ## Разделение service-токенов
 
 С 2026-12-07 постоянные интеграции TrafficLens и импортёра BlockBoard не используют admin-token:

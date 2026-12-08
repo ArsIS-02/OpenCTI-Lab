@@ -116,10 +116,9 @@ for wid, w in [
            ])], 0, 8, 6, 5),
     widget("list", "relationships", "Наблюдения (sightings)",
            [selection("relationships", SIGHTING, number=15, columns=[
-               {"attribute": "from_entity", "label": "Индикатор"},
-               {"attribute": "to_entity", "label": "Где замечен"},
-               {"attribute": "first_seen", "label": "Первый раз"},
-               {"attribute": "last_seen", "label": "Последний раз"},
+               {"attribute": "from.representative.main", "label": "Индикатор"},
+               {"attribute": "to.representative.main", "label": "Где замечен"},
+               {"attribute": "created_at", "label": "Создано"},
            ])], 6, 8, 6, 5),
     widget("heatmap", "entities", "Активность создания IoC",
            [selection("entities", IND)], 0, 13, 12, 3, interval="day"),
@@ -157,6 +156,32 @@ for wid, w in [
 ]:
     d2[wid] = w
 
+# ------------------------------------------------------- D4: Geo of blocked IoC
+LOCATED = fg("relationship_type", ["located-at"])
+OBS_IPV4 = fg("entity_type", ["IPv4-Addr"])
+
+d4 = {}
+for wid, w in [
+    text_widget("География заблокированных адресов: IPv4-индикаторы BlockBoard "
+                "обогащены странами по ASN-таблице TrafficLens "
+                "(observable IPv4-Addr -> located-at -> Country).", 0, 0, 12, 2),
+    num_entities("IPv4-наблюдаемые", OBS_IPV4, 0, 2),
+    widget("number", "relationships", "Связи located-at",
+           [selection("relationships", LOCATED)], 3, 2, 3, 2),
+    num_entities("Стран в базе", fg("entity_type", ["Country"]), 6, 2),
+    widget("map", "relationships", "Карта заблокированных адресов",
+           [selection("relationships", LOCATED, number=1000,
+                      dyn_from=fg("entity_type", ["IPv4-Addr"]),
+                      dyn_to=fg("entity_type", ["Country"]))], 0, 4, 12, 6),
+    widget("list", "relationships", "Последние гео-связи",
+           [selection("relationships", LOCATED, number=15, columns=[
+               {"attribute": "from.representative.main", "label": "Адрес"},
+               {"attribute": "to.representative.main", "label": "Страна"},
+               {"attribute": "created_at", "label": "Создана"},
+           ])], 0, 10, 12, 4),
+]:
+    d4[wid] = w
+
 # ------------------------------------------------------- D3: Platform content
 d3 = {}
 for wid, w in [
@@ -182,6 +207,8 @@ for wid, w in [
     d3[wid] = w
 
 DASHBOARDS = [
+    ("География блокировок",
+     "Карта стран заблокированных IoC: IPv4-Addr -> located-at -> Country", d4),
     ("Лаборатория: IoC и блокировки",
      "IoC из BlockBoard: свежесть, score, отозванные, sightings", d1),
     ("Обзор угроз (MITRE ATT&CK)",
