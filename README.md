@@ -216,9 +216,10 @@ https://grafana.apps.monitoring.test/d/opencti-ops-overview
 
 ## Дашборды
 
-Три настраиваемых дашборда внутри OpenCTI создаются идемпотентным скриптом `deploy/build_dashboards.py` (GraphQL `workspaceAdd` + `workspaceFieldPatch` с манифестом):
+Четыре настраиваемых дашборда внутри OpenCTI создаются идемпотентным скриптом `deploy/build_dashboards.py` (GraphQL `workspaceAdd` + `workspaceFieldPatch` с манифестом):
 
-- **«Лаборатория: IoC и блокировки»** — счётчики IoC (всего / score ≥ 80 / отозванные / sightings), динамика по дням, распределение по score, списки свежих IoC и sightings, heatmap активности;
+- **«География блокировок»** — карта стран заблокированных IoC; данные готовит `deploy/enrich_ioc_geo.py` (IPv4-индикатор → страна по ASN-таблице TrafficLens → observable + `located-at`);
+- **«Лаборатория: IoC и блокировки»** — счётчики IoC (всего / score ≥ 80 / отозванные / sightings), динамика по дням, распределение по score, списки свежих IoC и sightings, heatmap активности; sightings переносит `deploy/sync_trafficlens_sightings.py` (точное совпадение по STIX-паттерну, `where_sighted` = `trafficlens.monitoring.test`);
 - **«Обзор угроз (MITRE ATT&CK)»** — счётчики сущностей TI, новые Intrusion Sets и Malware, динамика Attack Patterns;
 - **«Платформа: состав базы»** — объёмы сущностей и связей, распределения по типам, последние созданные объекты.
 

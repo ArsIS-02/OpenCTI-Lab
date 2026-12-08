@@ -15,6 +15,27 @@ python3 deploy/build_dashboards.py
 
 ## Состав дашбордов
 
+### 0. «География блокировок»
+
+Гео-обогащение IoC (`deploy/enrich_ioc_geo.py`):
+
+- карта стран заблокированных адресов (IPv4-Addr → located-at → Country);
+- счётчики: IPv4-наблюдаемые, связи located-at, стран в базе;
+- список последних гео-связей.
+
+Данные создаются скриптом `enrich_ioc_geo.py`: каждому IPv4-индикатору
+BlockBoard сопоставляется страна по ASN-таблице TrafficLens
+(`~/trafficlens/data/asn.tsv.gz`), создаются наблюдаемый `IPv4-Addr` и связь
+`located-at` к существующей сущности Country (поиск по ISO alpha-2 в
+`x_opencti_aliases`). По умолчанию — режим `--count-only` без изменений;
+создание — только с `--apply`. Скрипт идемпотентен: существующие наблюдаемые
+и связи пропускаются.
+
+```bash
+python3 deploy/enrich_ioc_geo.py                 # только статистика
+python3 deploy/enrich_ioc_geo.py --apply --report /tmp/ioc-geo.json
+```
+
 ### 1. «Лаборатория: IoC и блокировки»
 
 Данные синхронизации BlockBoard → OpenCTI:
