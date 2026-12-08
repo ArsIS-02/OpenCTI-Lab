@@ -20,8 +20,14 @@ python3 deploy/build_dashboards.py
 Гео-обогащение IoC (`deploy/enrich_ioc_geo.py`):
 
 - карта стран заблокированных адресов (IPv4-Addr → located-at → Country);
+- топ стран по числу заблокированных адресов (горизонтальные бары);
 - счётчики: IPv4-наблюдаемые, связи located-at, стран в базе;
 - список последних гео-связей.
+
+Карта и топ стран используют перспективу relationships с атрибутом
+`internal_id` («Entity» в UI) и `isTo: true` — только так distribution
+возвращает целевые сущности Country с координатами (`latitude`/`longitude`),
+без которых карта пустая. С атрибутом `entity_type` карта точек не рисует.
 
 Данные создаются скриптом `enrich_ioc_geo.py`: каждому IPv4-индикатору
 BlockBoard сопоставляется страна по ASN-таблице TrafficLens
