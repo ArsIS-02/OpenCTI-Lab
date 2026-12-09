@@ -197,6 +197,88 @@ services:
     depends_on:
       - opencti
 
+  connector-urlhaus:
+    image: docker.io/opencti/connector-urlhaus:7.261204.1
+    restart: always
+    environment:
+      - OPENCTI_URL=http://opencti:8080
+      - OPENCTI_TOKEN=${OPENCTI_ADMIN_TOKEN}
+      - CONNECTOR_ID=${CONNECTOR_URLHAUS_ID}
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT=true
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT_CONFIDENCE_LEVEL=75
+      - CONNECTOR_LOG_LEVEL=info
+      - CONNECTOR_TYPE=EXTERNAL_IMPORT
+      - CONNECTOR_NAME=Abuse.ch URLhaus
+      - CONNECTOR_SCOPE=urlhaus
+      - CONNECTOR_DURATION_PERIOD=P1D
+      - URLHAUS_AUTH_KEY=${ABUSECH_AUTH_KEY}
+      - URLHAUS_DEFAULT_X_OPENCTI_SCORE=80
+      - URLHAUS_IMPORT_OFFLINE=true
+      - URLHAUS_THREATS_FROM_LABELS=true
+    depends_on:
+      - opencti
+
+  connector-abuse-ssl:
+    image: docker.io/opencti/connector-abuse-ssl:7.261204.1
+    restart: always
+    environment:
+      - OPENCTI_URL=http://opencti:8080
+      - OPENCTI_TOKEN=${OPENCTI_ADMIN_TOKEN}
+      - CONNECTOR_ID=${CONNECTOR_ABUSESSL_ID}
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT=true
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT_CONFIDENCE_LEVEL=75
+      - CONNECTOR_LOG_LEVEL=info
+      - CONNECTOR_TYPE=EXTERNAL_IMPORT
+      - CONNECTOR_NAME=Abuse.ch SSL Blacklist
+      - CONNECTOR_SCOPE=abusessl
+      - CONNECTOR_DURATION_PERIOD=PT6H
+      - ABUSESSL_URL=https://sslbl.abuse.ch/blacklist/sslipblacklist.csv
+      - ABUSESSL_INTERVAL=360
+    depends_on:
+      - opencti
+
+
+  connector-threatfox:
+    image: docker.io/opencti/connector-threatfox:7.261204.1
+    restart: always
+    environment:
+      - OPENCTI_URL=http://opencti:8080
+      - OPENCTI_TOKEN=${OPENCTI_ADMIN_TOKEN}
+      - CONNECTOR_ID=${CONNECTOR_THREATFOX_ID}
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT=true
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT_CONFIDENCE_LEVEL=75
+      - CONNECTOR_LOG_LEVEL=info
+      - CONNECTOR_TYPE=EXTERNAL_IMPORT
+      - CONNECTOR_NAME=Abuse.ch ThreatFox
+      - CONNECTOR_SCOPE=threatfox
+      - CONNECTOR_DURATION_PERIOD=P1D
+      - THREATFOX_AUTH_KEY=${ABUSECH_AUTH_KEY}
+      - THREATFOX_INTERVAL=1
+    depends_on:
+      - opencti
+
+  connector-malwarebazaar:
+    image: docker.io/opencti/connector-malwarebazaar:7.261204.1
+    restart: always
+    environment:
+      - OPENCTI_URL=http://opencti:8080
+      - OPENCTI_TOKEN=${OPENCTI_ADMIN_TOKEN}
+      - CONNECTOR_ID=${CONNECTOR_MALWAREBAZAAR_ID}
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT=true
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT_CONFIDENCE_LEVEL=75
+      - CONNECTOR_LOG_LEVEL=info
+      - CONNECTOR_TYPE=EXTERNAL_IMPORT
+      - CONNECTOR_NAME=Abuse.ch MalwareBazaar
+      - CONNECTOR_SCOPE=StixFile
+      - CONNECTOR_DURATION_PERIOD=PT6H
+      - MALWAREBAZAAR_API_BASE_URL=https://mb-api.abuse.ch/api/v1/
+      - MALWAREBAZAAR_API_KEY=${ABUSECH_AUTH_KEY}
+      - MALWAREBAZAAR_TLP_LEVEL=clear
+      - MALWAREBAZAAR_X_OPENCTI_SCORE=80
+      - MALWAREBAZAAR_LABELS=malware-bazaar
+    depends_on:
+      - opencti
+
 volumes:
   esdata:
   s3data:
