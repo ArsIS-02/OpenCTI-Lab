@@ -15,6 +15,19 @@ python3 deploy/build_dashboards.py
 
 ## Состав дашбордов
 
+### Главная страница (`/dashboard`)
+
+Встроенная сводка платформы. Виджеты «Most Targeted Victims / Countries»,
+«Most Active Vulnerabilities» и «Latest Reports» наполняются данными
+коннектора AlienVault OTX: связи `targets` → Identity/Location и
+`targets` → Vulnerability появляются по мере импорта импульсов.
+
+![Главная страница OpenCTI](screenshots/dashboard-main.png)
+
+Виджет «Relationships Created» по дизайну показывает диапазон до конца
+прошлого месяца (`lastDayOfThePreviousMonth()`), поэтому связи текущего
+месяца в нём не видны — это не ошибка.
+
 ### 0. «География блокировок»
 
 Гео-обогащение IoC (`deploy/enrich_ioc_geo.py` + `deploy/enrich_ioc_geo_city.py`):
