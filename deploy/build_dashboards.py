@@ -116,8 +116,8 @@ for wid, w in [
            ])], 0, 8, 6, 5),
     widget("list", "relationships", "Наблюдения (sightings)",
            [selection("relationships", SIGHTING, number=15, columns=[
-               {"attribute": "from.representative.main", "label": "Индикатор"},
-               {"attribute": "to.representative.main", "label": "Где замечен"},
+               {"attribute": "from_relationship_type", "label": "Индикатор"},
+               {"attribute": "to_relationship_type", "label": "Где замечен"},
                {"attribute": "created_at", "label": "Создано"},
            ])], 6, 8, 6, 5),
     widget("heatmap", "entities", "Активность создания IoC",
@@ -189,8 +189,8 @@ for wid, w in [
                       dyn_to=fg("entity_type", ["Country"]))], 6, 10, 6, 6),
     widget("list", "relationships", "Последние гео-связи",
            [selection("relationships", LOCATED, number=15, columns=[
-               {"attribute": "from.representative.main", "label": "Адрес"},
-               {"attribute": "to.representative.main", "label": "Локация"},
+               {"attribute": "from_relationship_type", "label": "Адрес"},
+               {"attribute": "to_relationship_type", "label": "Локация"},
                {"attribute": "created_at", "label": "Создана"},
            ])], 0, 16, 12, 4),
 ]:

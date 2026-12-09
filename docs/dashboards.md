@@ -24,6 +24,10 @@ python3 deploy/build_dashboards.py
 - счётчики: IPv4-наблюдаемые, связи located-at, стран в базе, города;
 - список последних гео-связей.
 
+![География блокировок: счётчики, карта и топ городов](screenshots/dashboard-geo-1.png)
+
+![География блокировок: карта стран и последние гео-связи](screenshots/dashboard-geo-2.png)
+
 Карты и топы используют перспективу relationships с атрибутом
 `internal_id` («Entity» в UI) и `isTo: true` — только так distribution
 возвращает целевые сущности City/Country с координатами
@@ -65,6 +69,8 @@ python3 deploy/enrich_ioc_geo_city.py --apply --report /tmp/ioc-geo-city.json
 - списки: свежие IoC (имя, score, создан, действует до), sightings;
 - heatmap: активность создания IoC.
 
+![Лаборатория: IoC и блокировки](screenshots/dashboard-ioc.png)
+
 ### 2. «Обзор угроз (MITRE ATT&CK)»
 
 Внешний threat intelligence из коннекторов MITRE и OpenCTI Datasets:
@@ -74,6 +80,8 @@ python3 deploy/enrich_ioc_geo_city.py --apply --report /tmp/ioc-geo-city.json
 - списки: новые Intrusion Sets и Malware;
 - vertical-bar: Attack Patterns по дням.
 
+![Обзор угроз (MITRE ATT&CK)](screenshots/dashboard-threats.png)
+
 ### 3. «Платформа: состав базы»
 
 Объёмы знаний платформы:
@@ -82,6 +90,8 @@ python3 deploy/enrich_ioc_geo_city.py --apply --report /tmp/ioc-geo-city.json
 - donut: сущности по типам;
 - horizontal-bar: связи по типам;
 - список последних созданных сущностей.
+
+![Платформа: состав базы](screenshots/dashboard-platform.png)
 
 ## Технические детали
 
@@ -95,5 +105,12 @@ python3 deploy/enrich_ioc_geo_city.py --apply --report /tmp/ioc-geo-city.json
   `relationships`; фильтры `FilterGroup`.
 - Диапазон дат не зашит в виджеты — переключается глобальным селектором
   дашборда в UI.
+- Колонки списков связей в дашбордах: только `entity_type`,
+  `from_entity_type` / `from_relationship_type`, `to_entity_type` /
+  `to_relationship_type`, `created`, `created_at`, `createdBy`,
+  `objectMarking`, `start_time`, `stop_time` (см.
+  `WidgetListsDefaultColumns.tsx` апстрима). Формат
+  `from.representative.main` предназначен для fintel-шаблонов — в дашборде
+  такой список падает с «An unknown error occurred».
 - Дашборды доступны всем пользователям платформы на чтение
   (`authorized_members: ALL/view`).
