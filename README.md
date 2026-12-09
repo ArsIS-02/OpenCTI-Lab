@@ -35,6 +35,10 @@ BlockBoard → Keenetic (RCI CLI)  ── блокировка адресов н
 | Connector MITRE | `opencti/connector-mitre:7.261204.1` |
 | Connector CISA KEV | `opencti/connector-cisa-known-exploited-vulnerabilities:7.261204.1` |
 | Connector AlienVault OTX | `opencti/connector-alienvault:7.261204.1` |
+| Connector Abuse.ch URLhaus | `opencti/connector-urlhaus:7.261204.1` |
+| Connector Abuse.ch ThreatFox | `opencti/connector-threatfox:7.261204.1` |
+| Connector Abuse.ch MalwareBazaar | `opencti/connector-malwarebazaar:7.261204.1` |
+| Connector Abuse.ch SSL Blacklist | `opencti/connector-abuse-ssl:7.261204.1` |
 | OpenSearch (TLS, internal users, собственная PKI) | `opensearchproject/opensearch:3.8.0` |
 | Redis | `redis:8.10.1` |
 | RabbitMQ | `rabbitmq:4.3-management` |
@@ -98,6 +102,11 @@ TL_OPENCTI_TOKEN=<service token>
 - **MITRE ATT&CK** — тактики, техники, группы, вредоносное ПО и связанные объекты. Первый запуск выполняется примерно через минуту после регистрации коннектора, обработка набора занимает дополнительное время. При проверке 2026-12-06 через GraphQL уже были доступны 151 группа (`intrusionSets`); полный импорт продолжался в фоне.
 - **CISA KEV** (добавлен 2026-12-09) — каталог известно эксплуатируемых уязвимостей CISA: сущности Vulnerability (с флагом `x_opencti_cisa_kev`), Software и вендоры-Identity. API-ключ не требуется, интервал — раз в сутки (`CONNECTOR_DURATION_PERIOD=P1D`). Первый импорт — 1815 записей KEV. Примечание: коннектор CVE (NVD) в лаборатории не используется — `services.nvd.nist.gov` недоступен с redos-server.
 - **AlienVault OTX** (добавлен 2026-12-09) — импульсы сообщества OTX: отчёты, индикаторы и виктимология (`targets` → страны/сектора), заполняет виджеты Most Targeted Victims / Targeted Countries / Latest Reports на главной. Нужен бесплатный API-ключ с [otx.alienvault.com](https://otx.alienvault.com) (`ALIENVAULT_API_KEY` в `.env`). Интервал — 30 минут, импорт импульсов с `2026-09-01`, включены `GUESS_MALWARE` и `GUESS_CVE`. ВНИМАНИЕ: `ALIENVAULT_TLP` принимает только `white/green/amber/red` — значения вида `TLP:CLEAR` падают с `ValueError`. Импорт идёт по подпискам аккаунта OTX: для большего объёма подпишись на интересных авторов импульсов в веб-интерфейсе OTX.
+- **Abuse.ch** (добавлены 2026-12-09) — четыре коннектора, один общий бесплатный Auth-Key с [auth.abuse.ch](https://auth.abuse.ch) (`ABUSECH_AUTH_KEY` в `.env`, один ключ на все три сервиса с ключом):
+  - **URLhaus** — вредоносные URL (индикаторы Url + наблюдаемые, score по умолчанию 80, `THREATS_FROM_LABELS=true` создаёт малварь из меток). ВНИМАНИЕ: публичный CSV-фид закрыт — конфигурация с `URLHAUS_CSV_URL` падает с `ConfigValidationError`, обязателен `URLHAUS_AUTH_KEY`.
+  - **ThreatFox** — IoC малвари и C2 (индикаторы с привязкой к малвари), интервал — раз в сутки.
+  - **MalwareBazaar** — свежие образцы малвари (StixFile с хэшами), интервал — 6 часов, `TLP_LEVEL=clear` (принимает только `white/green/amber/red` в нижнем регистре).
+  - **SSL Blacklist** — блэклист SSL/IP от abuse.ch, Auth-Key не нужен, но сам фид на 2026-12 практически пуст (545 байт, 0 записей) — оставлен на случай оживления.
 
 Дополнительно подготовлен ограниченный импорт реальных IOC из TrafficLens (`deploy/export_seed_iocs.py` и `deploy/seed_opencti.py`). Отбираются 100 записей: 5 abuse.ch Feodo, 50 C2Intel IP, 20 Threatview C2 domains и 25 Threatview C2 IP. Скрипт пропускает уже существующие STIX-паттерны, поэтому повторный запуск не должен создавать дубликаты.
 
