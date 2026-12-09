@@ -173,6 +173,30 @@ services:
     depends_on:
       - opencti
 
+  connector-alienvault:
+    image: docker.io/opencti/connector-alienvault:7.261204.1
+    restart: always
+    environment:
+      - OPENCTI_URL=http://opencti:8080
+      - OPENCTI_TOKEN=${OPENCTI_ADMIN_TOKEN}
+      - CONNECTOR_ID=${CONNECTOR_ALIENVAULT_ID}
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT=true
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT_CONFIDENCE_LEVEL=75
+      - CONNECTOR_LOG_LEVEL=info
+      - CONNECTOR_TYPE=EXTERNAL_IMPORT
+      - CONNECTOR_NAME=AlienVault OTX
+      - CONNECTOR_SCOPE=alienvault
+      - CONNECTOR_DURATION_PERIOD=PT30M
+      - ALIENVAULT_API_KEY=${ALIENVAULT_API_KEY}
+      # ВНИМАНИЕ: коннектор принимает только white/green/amber/red,
+      # значения TLP:CLEAR / TLP:WHITE падают с ValueError
+      - ALIENVAULT_TLP=white
+      - ALIENVAULT_PULSE_START_TIMESTAMP=2026-09-01T00:00:00Z
+      - ALIENVAULT_GUESS_MALWARE=true
+      - ALIENVAULT_GUESS_CVE=true
+    depends_on:
+      - opencti
+
 volumes:
   esdata:
   s3data:
