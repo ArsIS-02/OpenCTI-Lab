@@ -17,29 +17,42 @@ python3 deploy/build_dashboards.py
 
 ### 0. «География блокировок»
 
-Гео-обогащение IoC (`deploy/enrich_ioc_geo.py`):
+Гео-обогащение IoC (`deploy/enrich_ioc_geo.py` + `deploy/enrich_ioc_geo_city.py`):
 
-- карта стран заблокированных адресов (IPv4-Addr → located-at → Country);
-- топ стран по числу заблокированных адресов (горизонтальные бары);
-- счётчики: IPv4-наблюдаемые, связи located-at, стран в базе;
+- карта по городам и топ городов (IPv4-Addr → located-at → City);
+- карта по странам и топ стран (IPv4-Addr → located-at → Country);
+- счётчики: IPv4-наблюдаемые, связи located-at, стран в базе, города;
 - список последних гео-связей.
 
-Карта и топ стран используют перспективу relationships с атрибутом
+Карты и топы используют перспективу relationships с атрибутом
 `internal_id` («Entity» в UI) и `isTo: true` — только так distribution
-возвращает целевые сущности Country с координатами (`latitude`/`longitude`),
-без которых карта пустая. С атрибутом `entity_type` карта точек не рисует.
+возвращает целевые сущности City/Country с координатами
+(`latitude`/`longitude`), без которых карта пустая. С атрибутом
+`entity_type` карта точек не рисует.
 
-Данные создаются скриптом `enrich_ioc_geo.py`: каждому IPv4-индикатору
+Страны создаются скриптом `enrich_ioc_geo.py`: каждому IPv4-индикатору
 BlockBoard сопоставляется страна по ASN-таблице TrafficLens
 (`~/trafficlens/data/asn.tsv.gz`), создаются наблюдаемый `IPv4-Addr` и связь
 `located-at` к существующей сущности Country (поиск по ISO alpha-2 в
-`x_opencti_aliases`). По умолчанию — режим `--count-only` без изменений;
-создание — только с `--apply`. Скрипт идемпотентен: существующие наблюдаемые
-и связи пропускаются.
+`x_opencti_aliases`).
+
+Города создаются скриптом `enrich_ioc_geo_city.py` по офлайн-базе
+MaxMind GeoLite2-City (`~/GeoLite2-City.mmdb`, требуется
+`pip3 install --user maxminddb`): для каждого IPv4-индикатора создаются
+сущность City (имя + координаты) и связи `IPv4-Addr -> City -> Country`.
+Дедупликация городов — по (имя, ISO страны, координаты с точностью 0.1°).
+Часть адресов (~26%) не имеет города в GeoLite (дата-центры, anycast) —
+это норма, они остаются только на карте стран.
+
+Оба скрипта по умолчанию работают в режиме `--count-only` без изменений;
+создание — только с `--apply`. Скрипты идемпотентны: существующие
+наблюдаемые, города и связи пропускаются.
 
 ```bash
-python3 deploy/enrich_ioc_geo.py                 # только статистика
+python3 deploy/enrich_ioc_geo.py                      # только статистика
 python3 deploy/enrich_ioc_geo.py --apply --report /tmp/ioc-geo.json
+python3 deploy/enrich_ioc_geo_city.py                 # только статистика
+python3 deploy/enrich_ioc_geo_city.py --apply --report /tmp/ioc-geo-city.json
 ```
 
 ### 1. «Лаборатория: IoC и блокировки»

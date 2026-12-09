@@ -163,26 +163,36 @@ OBS_IPV4 = fg("entity_type", ["IPv4-Addr"])
 d4 = {}
 for wid, w in [
     text_widget("География заблокированных адресов: IPv4-индикаторы BlockBoard "
-                "обогащены странами по ASN-таблице TrafficLens "
-                "(observable IPv4-Addr -> located-at -> Country).", 0, 0, 12, 2),
+                "обогащены странами (ASN-таблица TrafficLens) и городами "
+                "(GeoLite2-City, офлайн): IPv4-Addr -> located-at -> City -> Country.",
+                0, 0, 12, 2),
     num_entities("IPv4-наблюдаемые", OBS_IPV4, 0, 2),
     widget("number", "relationships", "Связи located-at",
            [selection("relationships", LOCATED)], 3, 2, 3, 2),
     num_entities("Стран в базе", fg("entity_type", ["Country"]), 6, 2),
-    widget("map", "relationships", "Карта заблокированных адресов",
+    num_entities("Города", fg("entity_type", ["City"]), 9, 2),
+    widget("map", "relationships", "Карта по городам",
            [selection("relationships", LOCATED, attribute="internal_id", number=1000,
                       dyn_from=fg("entity_type", ["IPv4-Addr"]),
-                      dyn_to=fg("entity_type", ["Country"]))], 0, 4, 6, 6),
+                      dyn_to=fg("entity_type", ["City"]))], 0, 4, 6, 6),
+    widget("horizontal-bar", "relationships", "Топ городов",
+           [selection("relationships", LOCATED, attribute="internal_id", number=15,
+                      dyn_from=fg("entity_type", ["IPv4-Addr"]),
+                      dyn_to=fg("entity_type", ["City"]))], 6, 4, 6, 6),
+    widget("map", "relationships", "Карта по странам",
+           [selection("relationships", LOCATED, attribute="internal_id", number=1000,
+                      dyn_from=fg("entity_type", ["IPv4-Addr"]),
+                      dyn_to=fg("entity_type", ["Country"]))], 0, 10, 6, 6),
     widget("horizontal-bar", "relationships", "Топ стран блокировок",
            [selection("relationships", LOCATED, attribute="internal_id", number=15,
                       dyn_from=fg("entity_type", ["IPv4-Addr"]),
-                      dyn_to=fg("entity_type", ["Country"]))], 6, 4, 6, 6),
+                      dyn_to=fg("entity_type", ["Country"]))], 6, 10, 6, 6),
     widget("list", "relationships", "Последние гео-связи",
            [selection("relationships", LOCATED, number=15, columns=[
                {"attribute": "from.representative.main", "label": "Адрес"},
-               {"attribute": "to.representative.main", "label": "Страна"},
+               {"attribute": "to.representative.main", "label": "Локация"},
                {"attribute": "created_at", "label": "Создана"},
-           ])], 0, 10, 12, 4),
+           ])], 0, 16, 12, 4),
 ]:
     d4[wid] = w
 
