@@ -33,6 +33,7 @@ BlockBoard → Keenetic (RCI CLI)  ── блокировка адресов н
 | Worker | `opencti/worker:7.261204.1` |
 | Connector OpenCTI | `opencti/connector-opencti:7.261204.1` |
 | Connector MITRE | `opencti/connector-mitre:7.261204.1` |
+| Connector CISA KEV | `opencti/connector-cisa-known-exploited-vulnerabilities:7.261204.1` |
 | OpenSearch (TLS, internal users, собственная PKI) | `opensearchproject/opensearch:3.8.0` |
 | Redis | `redis:8.10.1` |
 | RabbitMQ | `rabbitmq:4.3-management` |
@@ -94,6 +95,7 @@ TL_OPENCTI_TOKEN=<service token>
 
 - **OpenCTI Datasets** — маркировки, организации и локации. Проверено 2026-12-06: 10 маркировок, 104 организации и 272 локации.
 - **MITRE ATT&CK** — тактики, техники, группы, вредоносное ПО и связанные объекты. Первый запуск выполняется примерно через минуту после регистрации коннектора, обработка набора занимает дополнительное время. При проверке 2026-12-06 через GraphQL уже были доступны 151 группа (`intrusionSets`); полный импорт продолжался в фоне.
+- **CISA KEV** (добавлен 2026-12-09) — каталог известно эксплуатируемых уязвимостей CISA: сущности Vulnerability (с флагом `x_opencti_cisa_kev`), Software и вендоры-Identity. API-ключ не требуется, интервал — раз в сутки (`CONNECTOR_DURATION_PERIOD=P1D`). Первый импорт — 1815 записей KEV. Примечание: коннектор CVE (NVD) в лаборатории не используется — `services.nvd.nist.gov` недоступен с redos-server.
 
 Дополнительно подготовлен ограниченный импорт реальных IOC из TrafficLens (`deploy/export_seed_iocs.py` и `deploy/seed_opencti.py`). Отбираются 100 записей: 5 abuse.ch Feodo, 50 C2Intel IP, 20 Threatview C2 domains и 25 Threatview C2 IP. Скрипт пропускает уже существующие STIX-паттерны, поэтому повторный запуск не должен создавать дубликаты.
 

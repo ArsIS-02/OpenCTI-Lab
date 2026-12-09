@@ -155,6 +155,24 @@ services:
     depends_on:
       - opencti
 
+  connector-cisa-kev:
+    image: docker.io/opencti/connector-cisa-known-exploited-vulnerabilities:7.261204.1
+    restart: always
+    environment:
+      - OPENCTI_URL=http://opencti:8080
+      - OPENCTI_TOKEN=${OPENCTI_ADMIN_TOKEN}
+      - CONNECTOR_ID=${CONNECTOR_CISA_KEV_ID}
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT=true
+      - CONNECTOR_AUTO_CREATE_SERVICE_ACCOUNT_CONFIDENCE_LEVEL=75
+      - CONNECTOR_LOG_LEVEL=info
+      - CONNECTOR_TYPE=EXTERNAL_IMPORT
+      - CONNECTOR_NAME=CISA Known Exploited Vulnerabilities
+      - CONNECTOR_SCOPE=cisa-known-exploited-vulnerabilities
+      - CONNECTOR_DURATION_PERIOD=P1D
+      - CISA_TLP=TLP:CLEAR
+    depends_on:
+      - opencti
+
 volumes:
   esdata:
   s3data:
