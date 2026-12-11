@@ -1,0 +1,10 @@
+[Unit]
+Description=BlockBoard -> OpenCTI one-way IOC lifecycle sync
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/redos/opencti
+EnvironmentFile=/home/redos/opencti/.env
+ExecStart=/usr/bin/python3 /home/redos/opencti/sync_blockboard_opencti.py --apply
+TimeoutStartSec=600

@@ -1,0 +1,10 @@
+[Unit]
+Description=BlockBoard -> OpenCTI sync every 30 minutes (at :07 and :37)
+
+[Timer]
+OnCalendar=*:07,37
+Persistent=true
+Unit=blockboard-opencti-sync.service
+
+[Install]
+WantedBy=timers.target

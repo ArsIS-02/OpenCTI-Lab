@@ -21,7 +21,7 @@ BlockBoard SQLite (read-only) → sync_blockboard_opencti.py → OpenCTI
 Важно:
 
 - импорт из BlockBoard не создаёт и не снимает блокировки;
-- это ручная односторонняя синхронизация, а не непрерывная двусторонняя интеграция;
+- это односторонняя синхронизация, а не непрерывная двусторонняя интеграция; с 2026-12-11 выполняется автоматически по расписанию: systemd user timer `blockboard-opencti-sync.timer` (`OnCalendar=*:07,37`, `Persistent=true`), unit `blockboard-opencti-sync.service` (unit-файлы — `deploy/blockboard-opencti-sync.*`, журнал — `journalctl --user -u blockboard-opencti-sync.service`);
 - новые и реактивируемые индикаторы BlockBoard получают нейтральный score 50; обычный update score не меняет;
 - FeedPipe отбирает для блокировки только публичные IP/домены со score не ниже 80;
 - повышение score может привести к реальной блокировке после прохождения IOC через конвейер — перед изменением проверить адрес и источник.
