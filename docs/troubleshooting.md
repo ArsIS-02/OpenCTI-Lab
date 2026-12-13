@@ -95,3 +95,64 @@ mutation {
 ```
 
 Затем `podman start opencti_connector-mitre_1`. В журнале должны появиться `Connector will run now`, `Fetching MITRE datasets`, `sending bundle to queue`. После этого worker обрабатывает очередь RabbitMQ; десятки тысяч ожиданий — нормально для полного ATT&CK. Сущности появляются постепенно, поэтому снова проверить `attackPatterns`, не перезапуская worker во время обработки.
+
+## 13. Повторные дубли служебных сущностей: «An unknown error occurred»
+
+**Симптомы:** UI отвечает «An unknown error occurred», в логах платформы `DATABASE_ERROR ... "Expect only one response"` при обращении к Settings/MigrationStatus/EntitySetting.
+
+**Причина:** повторная инициализация (миграции, рестарты на нездоровом кластере) создаёт дубли служебных сущностей в `opencti_internal_objects`. В инциденте 13.12.2026 удалено 82 документа-дубликата: Settings, MigrationStatus, EntitySetting (47), Status, StatusTemplate, RetentionRule, FintelTemplate (10), EmailTemplate, Notifier.
+
+**Что делать:** найти дубли группировкой по `entity_type` + имени и удалить лишние, оставляя документ с наибольшим числом связей (на redos-server: `/tmp/check_dupes.py` — поиск, `/tmp/dedupe2.py --apply` — удаление), затем `podman restart opencti-opencti-1`. Урок: после любого переноса или повторной инициализации схемы проверка дублей обязательна — см. также раздел «Попутно исправлено» в [shared-opensearch.md](shared-opensearch.md).
+
+## 14. «User trying to create the data has missing markings»
+
+**Симптомы:** коннекторы и worker не могут создавать сущности; в логах ошибка про отсутствующие маркировки у служебного пользователя.
+
+**Причина:** при повторной инициализации маркировки TLP/PAP пересоздаются с **новыми** `internal_id`, а связи `accesses-to` групп продолжают указывать на старые id. Группы «теряют» маркировки, и любые их дочерние пользователи (включая служебных) не проходят проверку доступа.
+
+**Что делать:** перепривязать связи групп к актуальным маркировкам по имени (на redos-server: `/tmp/remap_markings.py --apply`; в инциденте 13.12.2026 перепривязано 36 связей у 4 групп), затем `podman restart opencti-opencti-1 opencti-worker-1`.
+
+## 15. Коннектор «жив», но не импортирует: кэш состояния
+
+**Симптомы:** каждую минуту в логах только `Schedule next run`, импорта нет; прямая правка `connector_state` в индексе не помогает.
+
+**Причина:** состояние коннектора кэшируется платформой — правка индекса напрямую не подхватывается. Кроме того, id коннектора, найденный в `internal_objects`, может быть протухшим: актуальные id брать только из GraphQL.
+
+**Что делать:**
+
+```graphql
+query { connectors { id name } }
+mutation { resetStateConnector(id: "<id из запроса выше>") }
+```
+
+Затем при необходимости `podman restart opencti-connector-<имя>-1`. Так 13.12.2026 перезапущены OpenCTI Datasets и CISA KEV.
+
+## 16. Purge очереди RabbitMQ роняет индекс при работающем воркере
+
+**Симптомы:** `rabbitmqctl purge_queue` падает, в логах RabbitMQ crash `rabbit_classic_queue_index_v2` (pending acks от воркера).
+
+**Правильный порядок:**
+
+```bash
+podman stop opencti-worker-1
+podman exec opencti-rabbitmq-1 rabbitmqctl purge_queue <queue>
+podman start opencti-worker-1
+```
+
+Небольшой остаток (единицы тысяч сообщений) воркер доедает сам, повторный purge не нужен. Накопление ~90 тыс. сообщений AlienVault OTX 13.12.2026 — следствие недельного отставания коннектора, а не ошибки.
+
+## 17. Пустые гео-виджеты и виджет уязвимостей после миграции
+
+**Причина:** данные коннекторов при миграции не переносились (см. [shared-opensearch.md](shared-opensearch.md)); справочник стран (OpenCTI Datasets) и связи `located-at` появятся только после полного цикла коннекторов.
+
+**Что делать:** для BlockBoard-индикаторов гео-обогащение запускается вручную:
+
+```bash
+cd /home/redos/opencti && . ./.env
+python3 enrich_ioc_geo.py --apply       # IPv4 → Country (749 связей, 51 страна)
+python3 enrich_ioc_geo_city.py --apply  # IPv4 → City (298 связей, 86 городов)
+```
+
+Виджет «Most Active Vulnerabilities» зависит от коннектора CISA KEV: если пуст — проверить его импорт и при необходимости сделать `resetStateConnector` (см. раздел 15). Полный импорт KEV (~1800 CVE) занимает десятки минут.
+
+**Рекомендация:** добавить оба `enrich_ioc_geo*.py` в `blockboard-opencti-sync.timer` после `sync_blockboard_opencti.py`, чтобы гео-связи восстанавливались автоматически для новых индикаторов.
