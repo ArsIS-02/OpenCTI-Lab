@@ -6,6 +6,8 @@
 
 OpenCTI — центральная точка хранения и анализа IOC, объектов MITRE ATT&CK, группировок и связанных знаний.
 
+С 13.12.2026 поисковым backend является **общий хостовый OpenSearch 2.19.5** (совместно с Graylog), а не выделенный контейнер — см. `docs/shared-opensearch.md` (архитектура, откат, эксплуатационные заметки).
+
 Основной поток реагирования:
 
 ```text
@@ -474,6 +476,8 @@ OpenCTI Datasets поставляет маркировки, организаци
 | Mutation завершилась по таймауту | Сначала найти объект по STIX-паттерну, затем решать о повторе |
 | Индикатор есть в OpenCTI, но не блокируется | Проверить score, публичность адреса, TTL, TrafficLens и фильтры FeedPipe |
 | MITRE зарегистрирован, но объектов нет | Проверить очередь и worker; только при отсутствии активной работы разбирать `last_run` |
+| Белый экран UI, все ресурсы 200, в логах `Expect only one response` | Дубликаты дефолтных сущностей в `opencti_internal_objects` после переноса данных — дедупликация `deploy/migration/fix_dupes.py`, см. `docs/shared-opensearch.md` |
+| `Creating lifecycle policy fail` при старте платформы | На хостовом OpenSearch нет плагина ISM — установить `opensearch-index-management` той же версии, см. `docs/shared-opensearch.md` |
 
 Подробности и подтверждённые решения: `docs/troubleshooting.md`.
 

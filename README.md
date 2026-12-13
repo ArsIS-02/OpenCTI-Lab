@@ -39,7 +39,7 @@ BlockBoard → Keenetic (RCI CLI)  ── блокировка адресов н
 | Connector Abuse.ch ThreatFox | `opencti/connector-threatfox:7.261204.1` |
 | Connector Abuse.ch MalwareBazaar | `opencti/connector-malwarebazaar:7.261204.1` |
 | Connector Abuse.ch SSL Blacklist | `opencti/connector-abuse-ssl:7.261204.1` |
-| OpenSearch (TLS, internal users, собственная PKI) | `opensearchproject/opensearch:3.8.0` |
+| Поисковый backend | хостовый OpenSearch 2.19.5 (общий с Graylog, см. [docs/shared-opensearch.md](docs/shared-opensearch.md)); контейнер `opensearchproject/opensearch:3.8.0` сохранён под профилем `legacy-es` для отката |
 | Redis | `redis:8.10.1` |
 | RabbitMQ | `rabbitmq:4.3-management` |
 | MinIO (silo) | `pgsty/silo:latest` |
