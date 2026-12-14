@@ -29,16 +29,16 @@ BlockBoard → Keenetic (RCI CLI)  ── блокировка адресов н
 
 | Компонент | Образ |
 |---|---|
-| OpenCTI platform | `opencti/platform:7.261204.1` |
-| Worker | `opencti/worker:7.261204.1` |
-| Connector OpenCTI | `opencti/connector-opencti:7.261204.1` |
-| Connector MITRE | `opencti/connector-mitre:7.261204.1` |
-| Connector CISA KEV | `opencti/connector-cisa-known-exploited-vulnerabilities:7.261204.1` |
-| Connector AlienVault OTX | `opencti/connector-alienvault:7.261204.1` |
-| Connector Abuse.ch URLhaus | `opencti/connector-urlhaus:7.261204.1` |
-| Connector Abuse.ch ThreatFox | `opencti/connector-threatfox:7.261204.1` |
-| Connector Abuse.ch MalwareBazaar | `opencti/connector-malwarebazaar:7.261204.1` |
-| Connector Abuse.ch SSL Blacklist | `opencti/connector-abuse-ssl:7.261204.1` |
+| OpenCTI platform | `opencti/platform:7.261210.0` |
+| Worker | `opencti/worker:7.261210.0` |
+| Connector OpenCTI | `opencti/connector-opencti:7.261210.0` |
+| Connector MITRE | `opencti/connector-mitre:7.261210.0` |
+| Connector CISA KEV | `opencti/connector-cisa-known-exploited-vulnerabilities:7.261210.0` |
+| Connector AlienVault OTX | `opencti/connector-alienvault:7.261210.0` |
+| Connector Abuse.ch URLhaus | `opencti/connector-urlhaus:7.261210.0` |
+| Connector Abuse.ch ThreatFox | `opencti/connector-threatfox:7.261210.0` |
+| Connector Abuse.ch MalwareBazaar | `opencti/connector-malwarebazaar:7.261210.0` |
+| Connector Abuse.ch SSL Blacklist | `opencti/connector-abuse-ssl:7.261210.0` |
 | Поисковый backend | хостовый OpenSearch 2.19.5 (общий с Graylog, см. [docs/shared-opensearch.md](docs/shared-opensearch.md)); контейнер `opensearchproject/opensearch:3.8.0` сохранён под профилем `legacy-es` для отката |
 | Redis | `redis:8.10.1` |
 | RabbitMQ | `rabbitmq:4.3-management` |
