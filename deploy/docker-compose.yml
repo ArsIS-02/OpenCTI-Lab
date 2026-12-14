@@ -70,7 +70,7 @@ services:
       retries: 3
 
   opencti:
-    image: docker.io/opencti/platform:7.261204.1
+    image: docker.io/opencti/platform:7.261210.0
     restart: always
     volumes:
       - ./security/pki/root-ca.pem:/opt/opencti/config/opensearch-root-ca.pem:ro,z
@@ -119,7 +119,7 @@ services:
       retries: 20
 
   worker:
-    image: docker.io/opencti/worker:7.261204.1
+    image: docker.io/opencti/worker:7.261210.0
     restart: always
     environment:
       - OPENCTI_URL=http://opencti:8080
@@ -128,7 +128,7 @@ services:
       - opencti
 
   connector-opencti:
-    image: docker.io/opencti/connector-opencti:7.261204.1
+    image: docker.io/opencti/connector-opencti:7.261210.0
     restart: always
     environment:
       - OPENCTI_URL=http://opencti:8080
@@ -143,7 +143,7 @@ services:
       - opencti
 
   connector-mitre:
-    image: docker.io/opencti/connector-mitre:7.261204.1
+    image: docker.io/opencti/connector-mitre:7.261210.0
     restart: always
     environment:
       - OPENCTI_URL=http://opencti:8080
@@ -156,7 +156,7 @@ services:
       - opencti
 
   connector-cisa-kev:
-    image: docker.io/opencti/connector-cisa-known-exploited-vulnerabilities:7.261204.1
+    image: docker.io/opencti/connector-cisa-known-exploited-vulnerabilities:7.261210.0
     restart: always
     environment:
       - OPENCTI_URL=http://opencti:8080
@@ -174,7 +174,7 @@ services:
       - opencti
 
   connector-alienvault:
-    image: docker.io/opencti/connector-alienvault:7.261204.1
+    image: docker.io/opencti/connector-alienvault:7.261210.0
     restart: always
     environment:
       - OPENCTI_URL=http://opencti:8080
@@ -198,7 +198,7 @@ services:
       - opencti
 
   connector-urlhaus:
-    image: docker.io/opencti/connector-urlhaus:7.261204.1
+    image: docker.io/opencti/connector-urlhaus:7.261210.0
     restart: always
     environment:
       - OPENCTI_URL=http://opencti:8080
@@ -219,7 +219,7 @@ services:
       - opencti
 
   connector-abuse-ssl:
-    image: docker.io/opencti/connector-abuse-ssl:7.261204.1
+    image: docker.io/opencti/connector-abuse-ssl:7.261210.0
     restart: always
     environment:
       - OPENCTI_URL=http://opencti:8080
@@ -239,7 +239,7 @@ services:
 
 
   connector-threatfox:
-    image: docker.io/opencti/connector-threatfox:7.261204.1
+    image: docker.io/opencti/connector-threatfox:7.261210.0
     restart: always
     environment:
       - OPENCTI_URL=http://opencti:8080
@@ -258,7 +258,7 @@ services:
       - opencti
 
   connector-malwarebazaar:
-    image: docker.io/opencti/connector-malwarebazaar:7.261204.1
+    image: docker.io/opencti/connector-malwarebazaar:7.261210.0
     restart: always
     environment:
       - OPENCTI_URL=http://opencti:8080
