@@ -60,14 +60,48 @@ class CollectorTests(unittest.TestCase):
         self.assertIsNone(query.call_args_list[0].args[3]["after"])
         self.assertEqual(query.call_args_list[1].args[3]["after"], "next")
 
-    def test_indicator_count_mismatch_is_an_error(self):
+    def test_live_indicator_count_change_returns_scanned_total(self):
         page = {"indicators": {
-            "pageInfo": {"globalCount": 2, "hasNextPage": False, "endCursor": "end"},
+            "pageInfo": {"globalCount": 3, "hasNextPage": False, "endCursor": "end"},
             "edges": [{"node": {"id": "1", "revoked": False, "valid_until": None}}],
         }}
         with mock.patch.object(metrics, "graphql", return_value=page):
-            with self.assertRaisesRegex(RuntimeError, "changed during pagination"):
-                metrics.collect_indicators("https://example.test", "token")
+            total, counts = metrics.collect_indicators("https://example.test", "token")
+        self.assertEqual(total, 1)
+        self.assertEqual(sum(counts.values()), total)
+
+    def test_containers_match_current_podman_compose_names(self):
+        self.assertIn("opencti-opencti-1", metrics.CONTAINERS)
+        self.assertIn("opencti-rabbitmq-1", metrics.CONTAINERS)
+        self.assertNotIn("opencti_opencti_1", metrics.CONTAINERS)
+        self.assertNotIn("opencti_opensearch_1", metrics.CONTAINERS)
+
+    def test_rabbitmq_uses_current_compose_container_name(self):
+        result = mock.Mock(stdout='[{"name":"queue","messages":2,"consumers":1}]')
+        with mock.patch.object(metrics, "run_command", return_value=result) as command:
+            metrics.collect_rabbitmq(metrics.Registry())
+        self.assertEqual(command.call_args.args[0][:3], [
+            "podman", "exec", "opencti-rabbitmq-1",
+        ])
+
+    def test_shared_opensearch_uses_host_http_endpoint(self):
+        result = mock.Mock(stdout=json.dumps({
+            "status": "yellow", "number_of_nodes": 1, "number_of_data_nodes": 1,
+            "active_shards": 55, "active_primary_shards": 55,
+            "unassigned_shards": 2, "number_of_pending_tasks": 0,
+            "active_shards_percent_as_number": 96.5,
+        }))
+        registry = metrics.Registry()
+        with mock.patch.object(metrics, "run_command", return_value=result) as command:
+            metrics.collect_opensearch(registry)
+        self.assertEqual(command.call_args.args[0], [
+            "curl", "-fsS", "--max-time", "20",
+            "http://127.0.0.1:9200/_cluster/health",
+        ])
+        rendered = registry.render()
+        self.assertIn("opencti_opensearch_up 1", rendered)
+        self.assertIn("opencti_opensearch_cluster_status 1", rendered)
+        self.assertIn("opencti_opensearch_unassigned_shards 2", rendered)
 
     def test_audit_schedule_uses_last_attempt(self):
         self.assertTrue(metrics.audit_is_due({}, 1000, 900))
