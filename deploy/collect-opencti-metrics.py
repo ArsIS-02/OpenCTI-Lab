@@ -18,14 +18,13 @@ OPENCTI_DIR = HOME / "opencti"
 MONITORING_DIR = OPENCTI_DIR / "monitoring"
 DEFAULT_OUTPUT = "/var/lib/node_exporter/textfile/opencti.prom"
 CONTAINERS = (
-    "opencti_opencti_1",
-    "opencti_worker_1",
-    "opencti_connector-opencti_1",
-    "opencti_connector-mitre_1",
-    "opencti_opensearch_1",
-    "opencti_redis_1",
-    "opencti_rabbitmq_1",
-    "opencti_minio_1",
+    "opencti-opencti-1",
+    "opencti-worker-1",
+    "opencti-connector-opencti-1",
+    "opencti-connector-mitre-1",
+    "opencti-redis-1",
+    "opencti-rabbitmq-1",
+    "opencti-minio-1",
 )
 AUDIT_STATS = (
     "unique_iocs",
@@ -110,17 +109,15 @@ def graphql(url, token, query, variables=None, timeout=30):
 
 
 def collect_indicators(url, token, now=None):
-    """Read all indicators once and classify them locally."""
+    """Classify one pagination pass; live imports may change globalCount mid-read."""
     now = time.time() if now is None else now
     after = None
-    total = None
     counts = {"active": 0, "expired": 0, "revoked": 0}
     seen = 0
     while True:
         data = graphql(url, token, INDICATORS_QUERY, {"after": after})
         connection = data["indicators"]
         page = connection["pageInfo"]
-        total = page["globalCount"]
         for edge in connection["edges"]:
             node = edge["node"]
             valid_until = parse_timestamp(node.get("valid_until"))
@@ -136,9 +133,9 @@ def collect_indicators(url, token, now=None):
         after = page.get("endCursor")
         if not after:
             raise RuntimeError("GraphQL pagination did not return endCursor")
-    if seen != total:
-        raise RuntimeError(f"Indicator count changed during pagination: {seen} != {total}")
-    return total, counts
+    # The scanned total stays consistent with the lifecycle counts. A changing
+    # globalCount is normal while connectors import IOC and is not an outage.
+    return seen, counts
 
 
 class Registry:
@@ -206,7 +203,7 @@ def collect_containers(registry):
 
 def collect_rabbitmq(registry):
     result = run_command([
-        "podman", "exec", "opencti_rabbitmq_1", "rabbitmqctl", "list_queues",
+        "podman", "exec", "opencti-rabbitmq-1", "rabbitmqctl", "list_queues",
         "--formatter", "json", "name", "messages", "consumers",
     ], timeout=40)
     queues = json.loads(result.stdout)
@@ -220,13 +217,12 @@ def collect_rabbitmq(registry):
 
 
 def collect_opensearch(registry):
-    command = (
-        'curl -fsS --max-time 20 '
-        '--cacert /usr/share/opensearch/config/security/root-ca.pem '
-        '-u "admin:$OPENSEARCH_ADMIN_PASSWORD" '
-        'https://localhost:9200/_cluster/health'
-    )
-    result = run_command(["podman", "exec", "opencti_opensearch_1", "sh", "-c", command], timeout=35)
+    # Since 13.12.2026 OpenCTI and Graylog share the host OpenSearch service.
+    # The lab instance has no security layer and is queried without credentials.
+    result = run_command([
+        "curl", "-fsS", "--max-time", "20",
+        "http://127.0.0.1:9200/_cluster/health",
+    ], timeout=30)
     health = json.loads(result.stdout)
     registry.add("opencti_opensearch_up", 1, "Whether the OpenSearch health query succeeded")
     registry.add("opencti_opensearch_cluster_status", OPENSEARCH_STATUS.get(health.get("status"), 3),
