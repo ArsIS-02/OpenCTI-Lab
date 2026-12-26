@@ -6,18 +6,7 @@ OpenCTI используется как платформа киберразве�
 
 ## Архитектура
 
-```
-OpenCTI (redos-server, rootless Podman)
-   │  GraphQL /graphql (indicators, STIX pattern)
-   ▼
-TrafficLens  ── забирает IOC, пишет в trafficlens.db (source='opencti')
-   │  confidence = x_opencti_score (по умолчанию 50)
-   ▼
-FeedPipe (BlockBoard)  ── фильтры: type ip/domain, confidence ≥ 80,
-   │                      только публичные IP, без .test/.local и т.п.
-   ▼
-BlockBoard → Keenetic (RCI CLI)  ── блокировка адресов на роутере
-```
+![Цепочка блокировки OpenCTI → BlockBoard](docs/diagram/architecture.png)
 
 - Хост: `redos-server.monitoring.test`, rootless Podman + podman-compose, каталог `/home/redos/opencti`.
 - Веб-доступ: `https://opencti.apps.monitoring.test` (Caddy с внутренним CA, маршрут генерируется из `services.yaml` Atrium).

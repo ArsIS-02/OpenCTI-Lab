@@ -4,21 +4,7 @@ Read-only мониторинг OpenCTI, синхронизации BlockBoard, R
 
 ## Архитектура
 
-```text
-opencti-metrics.timer (systemd user, каждые 2 минуты)
-  ├── GraphQL indicators через TrafficLens service-token
-  ├── podman inspect — 8 контейнеров
-  ├── rabbitmqctl list_queues — очереди и consumers
-  ├── OpenSearch _cluster/health
-  ├── blockboard-sync-state.json — фактический последний apply
-  └── sync_blockboard_opencti.py --audit — каждые 15 минут
-                    │
-                    ▼
-/var/lib/node_exporter/textfile/opencti.prom
-                    │
-                    ▼
-node_exporter :9100 → Prometheus → Grafana / Alertmanager
-```
+![Read-only мониторинг OpenCTI](diagram/observability.png)
 
 Новых контейнеров и постоянных процессов сборщика нет. `opencti-metrics.service` — `oneshot`, поэтому после записи метрик процесс завершается. `PrivateTmp=true` сохранено. `NoNewPrivileges=true` намеренно не используется: на Red OS это ограничение вызывало SELinux `nnp_transition` при каждом запуске rootless Podman (`python3`, `conmon`, `runc`). После его снятия ручной и автоматический запуски завершились успешно, новых AVC не зафиксировано.
 
